@@ -18,7 +18,7 @@ class WidgetTest extends TestCase
     {
         BugHub::identityUsing(fn () => ['id' => 1, 'name' => 'Admin', 'email' => 'a@b.c']);
         $html = Blade::render('<x-bughub::widget />');
-        $this->assertStringContainsString('https://cdn.jsdelivr.net/gh/amirgaber-dev/bughub-web@v0.1.0/dist/bughub.iife.js', $html);
+        $this->assertStringContainsString('https://cdn.jsdelivr.net/gh/amirgaber-dev/bughub-web@v0.2.0/dist/bughub.iife.js', $html);
         $this->assertStringContainsString('data-bughub-open', $html);
         preg_match('/BugHubConfig = (\{.*?\});<\/script>/s', $html, $m);
         $cfg = json_decode($m[1], true);
@@ -92,5 +92,24 @@ class WidgetTest extends TestCase
         // the project's config file only sets listen_notifications; push_log.enabled and keep_days stay from the package
         $this->assertTrue(config('bughub.push_log.enabled'));
         $this->assertSame(3, config('bughub.push_log.keep_days'));
+    }
+
+    public function test_under_a_csp_nonce_the_widget_has_no_inline_style_and_carries_the_nonce(): void
+    {
+        BugHub::identityUsing(fn () => ['id' => 1]);
+        $html = Blade::render('<x-bughub::widget />');
+        $this->assertStringNotContainsString(' style="', $html);
+        $this->assertStringNotContainsString('nonce=', $html);
+
+        if (! method_exists(\Illuminate\Foundation\Vite::class, 'useCspNonce')) {
+            $this->markTestSkipped('Laravel before 9.19 has no Vite nonce');
+        }
+        app(\Illuminate\Foundation\Vite::class)->useCspNonce('n0nce123');
+        $html = Blade::render('<x-bughub::widget />');
+        $this->assertSame(3, substr_count($html, 'nonce="n0nce123"'));   // <style>, the config <script>, the SDK <script>
+        preg_match('/BugHubConfig = (\{.*?\});<\/script>/s', $html, $m);
+        $cfg = json_decode($m[1], true);
+        $this->assertSame('n0nce123', $cfg['nonce']);
+        $this->assertTrue($cfg['strict_csp']);
     }
 }

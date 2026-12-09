@@ -71,6 +71,9 @@ return [
         // also on the `web` group, for the dashboard pages the web SDK reports from: there only traced requests
         // (the page's own calls carrying `X-BugHub-Trace`) are recorded, never every page view
         'web'  => true,
+        // add X-BugHub-Trace to `cors.allowed_headers` when that list is not `['*']`, so a front end on another origin
+        // (a Nuxt / Next.js / Vue app calling this API) may send it
+        'cors' => true,
     ],
 
     /*
@@ -89,7 +92,7 @@ return [
     'widget' => [
         'enabled'   => env('BUGHUB_WIDGET', true),
         // the web SDK (amirgaber-dev/bughub-web): a full URL, or a path on the hub (e.g. /web/bughub.js)
-        'script'    => env('BUGHUB_WIDGET_SCRIPT', 'https://cdn.jsdelivr.net/gh/amirgaber-dev/bughub-web@v0.1.0/dist/bughub.iife.js'),
+        'script'    => env('BUGHUB_WIDGET_SCRIPT', 'https://cdn.jsdelivr.net/gh/amirgaber-dev/bughub-web@v0.2.0/dist/bughub.iife.js'),
         'guard'     => null,                   // the admin guard whose user is the identity
         'label'     => null,                   // default: the translation bughub::messages.widget_button
         'part'      => 'dashboard',            // the part a report from the dashboard starts with (the tester may change it)

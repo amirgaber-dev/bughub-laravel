@@ -78,6 +78,15 @@ BugHub::logPush($account, $type, $platform, 'sent', 200, null, $id);   // return
 
 `recentPushes()` (the `pushes` of the enrichment) carries `push_id`. Run `php artisan migrate` for the new `push_id` column.
 
+**A front end on another origin (CORS).** A Nuxt, Next.js or Vue app on another origin sends `X-BugHub-Trace` with its
+API calls, and the browser asks first (preflight). The agent adds `X-BugHub-Trace` to `cors.allowed_headers` by
+itself when that list is not `['*']` (Laravel's default `['*']` already allows it); `bughub.trace.cors = false` turns
+this off. Without the agent the line in `config/cors.php` is:
+
+```php
+'allowed_headers' => ['Content-Type', 'Accept', 'Authorization', 'X-BugHub-Trace'],
+```
+
 ## Deploys
 
 ```bash
@@ -98,7 +107,7 @@ It renders the report button and loads the web SDK ([bughub-web](https://github.
 
 | `bughub.widget.*` | Default | |
 | --- | --- | --- |
-| `script` | `https://cdn.jsdelivr.net/gh/amirgaber-dev/bughub-web@v0.1.0/dist/bughub.iife.js` (`BUGHUB_WIDGET_SCRIPT`) | A full URL, or a path on the hub. |
+| `script` | `https://cdn.jsdelivr.net/gh/amirgaber-dev/bughub-web@v0.2.0/dist/bughub.iife.js` (`BUGHUB_WIDGET_SCRIPT`) | A full URL, or a path on the hub. |
 | `part` / `variant` | `dashboard` / `dashboard` | The part a report starts with (the tester may change it), and the `app` sent. |
 | `floating` | `false` | Also show the SDK's draggable button. |
 | `primary` | the page's | The SDK's colour (default: `--bs-primary`, `.btn-primary`…). |
@@ -108,6 +117,11 @@ It renders the report button and loads the web SDK ([bughub-web](https://github.
 | `trace_urls` | none | API origins on other hosts whose requests get `X-BugHub-Trace` (the page's own origin always does); their CORS must allow the header. |
 
 Each report also names the page's code: its route name, the controller action and the controller's file (`HomeController@dashboard (admin.dashboard)`).
+
+**A strict Content-Security-Policy.** With `Vite::useCspNonce()` (Laravel's CSP nonce) the widget puts the nonce on
+its `<style>` and both `<script>` tags, has no `style` attribute, and tells the SDK to work without any inline style
+(`strict_csp`). The policy needs the hub in `connect-src`, `img-src` and `media-src`, `data:`/`blob:` in `img-src`,
+and the SDK's host (jsDelivr by default) in `script-src`; see the web SDK's README, «Strict Content-Security-Policy».
 
 The hub must know the project's server key (the same `BUGHUB_SERVER_KEY`); a signature is valid for the hub's `BUGHUB_IDENTITY_TTL` (12 hours by default).
 

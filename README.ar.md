@@ -104,6 +104,15 @@ BugHub::logPush($account, $type, $platform, 'sent', 200, null, $id);   // يُر
 
 يحمل `recentPushes()` (حقل `pushes` في الإثراء) الحقل `push_id`. نفّذ `php artisan migrate` لعمود `push_id` الجديد.
 
+**واجهة على نطاق آخر (CORS).** تطبيق Nuxt أو Next.js أو Vue على نطاق آخر يرسل `X-BugHub-Trace` مع طلبات الـ API،
+ويسأل المتصفح أولًا (preflight). تضيف الحزمة `X-BugHub-Trace` إلى `cors.allowed_headers` وحدها إذا لم تكن القائمة
+`['*']` (وقيمة لارافيل الافتراضية `['*']` تسمح بها أصلًا)، ويطفئ ذلك `bughub.trace.cors = false`. وبدون الحزمة
+السطر في `config/cors.php` هو:
+
+```php
+'allowed_headers' => ['Content-Type', 'Accept', 'Authorization', 'X-BugHub-Trace'],
+```
+
 ## الرفع على الخادم
 
 </div>
@@ -131,8 +140,12 @@ php artisan bughub:deployed
 - **متى يظهر:** فقط إذا وُجد مشرف مسجّل الدخول، من الـ guard المحدد في `bughub.widget.guard` أو من `BugHub::identityUsing(fn () => [...])`.
 - **إطفاؤه:** `BUGHUB_WIDGET=false`، أو `BugHub::showWidgetUsing(fn () => …)`.
 - **ما يفعله:** يعرض زر البلاغ ويحمّل مكتبة الويب ([bughub-web](https://github.com/amirgaber-dev/bughub-web)) بهوية المشرف **موقّعة هنا بمفتاح السيرفر**، فلا تحمل الصفحة مفتاح التطبيقات، وتعرف المنصة من المبلِّغ (وتظهر له «بلاغاتي» من أي متصفح). وتسجّل المكتبة أخطاء الصفحة، والطلبات الفاشلة مع ردودها، والخطوات (تغيّر الصفحات والضغطات)، ولقطة للصفحة، ومعها درج المسودة وتسجيل الشاشة ولصق الصور و«بلاغاتي».
-- **إعداداته (`bughub.widget.*`):** `script` رابط المكتبة (افتراضيًا ملف jsDelivr للإصدار v0.1.0، أو `BUGHUB_WIDGET_SCRIPT`، أو مسار على المنصة)؛ `part` و`variant` (افتراضيًا `dashboard`)؛ `floating` لإظهار الزر العائم أيضًا (مطفأ)؛ `primary` لون المكتبة (افتراضيًا لون الصفحة)؛ `button` بـ `false` إذا كان في القالب عنصر خاص عليه `data-bughub-open`؛ `commit` الـ commit الذي يعمل عليه السيرفر (افتراضيًا آخر sha من `bughub:deployed`، وإلا HEAD)؛ `version` رقم الإصدار الظاهر في البلاغ؛ `trace_urls` عناوين واجهات API على نطاقات أخرى تُضاف لطلباتها ترويسة `X-BugHub-Trace` (طلبات نطاق الصفحة نفسها تأخذها دائمًا)، ويجب أن تسمح CORS عندها بهذه الترويسة.
+- **إعداداته (`bughub.widget.*`):** `script` رابط المكتبة (افتراضيًا ملف jsDelivr للإصدار v0.2.0، أو `BUGHUB_WIDGET_SCRIPT`، أو مسار على المنصة)؛ `part` و`variant` (افتراضيًا `dashboard`)؛ `floating` لإظهار الزر العائم أيضًا (مطفأ)؛ `primary` لون المكتبة (افتراضيًا لون الصفحة)؛ `button` بـ `false` إذا كان في القالب عنصر خاص عليه `data-bughub-open`؛ `commit` الـ commit الذي يعمل عليه السيرفر (افتراضيًا آخر sha من `bughub:deployed`، وإلا HEAD)؛ `version` رقم الإصدار الظاهر في البلاغ؛ `trace_urls` عناوين واجهات API على نطاقات أخرى تُضاف لطلباتها ترويسة `X-BugHub-Trace` (طلبات نطاق الصفحة نفسها تأخذها دائمًا)، ويجب أن تسمح CORS عندها بهذه الترويسة.
 - **اسم الشاشة في البلاغ:** يأخذه الـ widget من الكود: اسم المسار ودالة المتحكّم وملفه، مثل `HomeController@dashboard (admin.dashboard)`.
+- **سياسة CSP صارمة:** مع `Vite::useCspNonce()` (nonce لارافيل) يضع الـ widget الـ nonce على `<style>` وعلى وسمي
+  `<script>`، بلا أي خاصية `style`، ويطلب من المكتبة العمل بلا أي تنسيق داخلي (`strict_csp`). وتحتاج السياسة المنصة
+  في `connect-src` و`img-src` و`media-src`، و`data:`/`blob:` في `img-src`، ومصدر المكتبة (jsDelivr افتراضيًا) في
+  `script-src`؛ انظر README مكتبة الويب، «سياسة أمان محتوى صارمة».
 - **التوقيع:** يجب أن تعرف المنصة مفتاح السيرفر نفسه (`BUGHUB_SERVER_KEY`)، والتوقيع صالح لمدة `BUGHUB_IDENTITY_TTL` في المنصة (12 ساعة افتراضيًا).
 
 ## صفحة «بلاغات الاختبار»

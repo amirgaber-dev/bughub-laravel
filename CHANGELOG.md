@@ -2,11 +2,16 @@
 
 ## 0.2.0
 
+- CORS: `X-BugHub-Trace` is added to `cors.allowed_headers` when that list is not `['*']`, so a front end on another
+  origin (Nuxt, Next.js, Vue) may send it (`bughub.trace.cors`).
+- The widget under a CSP nonce (`Vite::useCspNonce()`): the nonce on its `<style>` and `<script>` tags, no `style`
+  attribute, and `nonce`/`strict_csp` for the SDK. It loads bughub-web v0.2.0 by default.
+
 - The request log removes `code` only from what is sent to sign-in and one-time-code paths; a response's `code`
   (a 422 field, an error code) stays, since that is what a fix needs.
 
 - `<x-bughub::widget />` loads the web SDK (amirgaber-dev/bughub-web) instead of the hub's placeholder script:
-  the jsDelivr build of bughub-web v0.1.0 by default, overridable with `bughub.widget.script` /
+  the jsDelivr build of bughub-web by default, overridable with `bughub.widget.script` /
   `BUGHUB_WIDGET_SCRIPT` (a full URL or a path on the hub).
 - The signed identity carries the admin's `type` (`admin` by default) and the widget passes the language, the part
   and variant (`dashboard`), and the new options `floating`, `primary` and `button`.

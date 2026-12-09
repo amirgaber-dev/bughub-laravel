@@ -23,6 +23,9 @@ class Widget extends Component
 
     public string $label = '';
 
+    /** The page's CSP nonce (Laravel's `Vite::useCspNonce()`), put on the widget's <style> and <script>. */
+    public ?string $nonce = null;
+
     public function __construct()
     {
         $identity = BugHub::widgetVisible() ? BugHub::identity() : null;
@@ -38,6 +41,7 @@ class Widget extends Component
         $this->button = (bool) config('bughub.widget.button', true);
         $this->script = preg_match('#^(https?:)?//#i', $script) ? $script : $hub . '/' . ltrim($script, '/');
         $this->label = config('bughub.widget.label') ?: __('bughub::messages.widget_button');
+        $this->nonce = self::cspNonce();
         $this->config = array_filter([
             'hub'       => $hub,
             'project'   => config('bughub.project'),
@@ -55,7 +59,26 @@ class Widget extends Component
             'commit'     => self::commit(),
             'version'    => config('bughub.widget.version'),
             'trace_urls' => config('bughub.widget.trace_urls'),
+            // a page with a strict CSP: the SDK's own styles carry the nonce and screenshots never need an inline <style>
+            'nonce'      => $this->nonce,
+            'strict_csp' => $this->nonce ? true : null,
         ] + self::screen(), fn ($v) => $v !== null && $v !== '');
+    }
+
+    /** The CSP nonce Laravel's Vite helper hands out for this request, when the app uses one. */
+    public static function cspNonce(): ?string
+    {
+        $class = \Illuminate\Foundation\Vite::class;
+        if (! class_exists($class) || ! method_exists($class, 'cspNonce')) {
+            return null;   // Laravel before 9.19
+        }
+        try {
+            $nonce = app($class)->cspNonce();
+        } catch (\Throwable) {
+            return null;
+        }
+
+        return is_string($nonce) && $nonce !== '' ? $nonce : null;
     }
 
     /** The commit this server runs: `bughub.widget.commit`, else the last `bughub:deployed` sha, else the checkout's HEAD. */

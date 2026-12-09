@@ -53,6 +53,10 @@ class BugHubServiceProvider extends ServiceProvider
             return;
         }
 
+        if (config('bughub.trace.cors') !== false) {
+            $this->allowTraceHeaderInCors();
+        }
+
         if (config('bughub.request_log.enabled')) {
             Event::listen(QueryExecuted::class, fn ($e) => RequestRecorder::current()?->query($e));
             Event::listen(MessageLogged::class, fn ($e) => RequestRecorder::current()?->logged($e));
@@ -86,5 +90,26 @@ class BugHubServiceProvider extends ServiceProvider
                 $this->callAfterResolving(Schedule::class, fn (Schedule $s) => $s->command('bughub:prune-requests')->daily());
             }
         }
+    }
+
+    /**
+     * A front end on another origin sends `X-BugHub-Trace` with its API calls; the browser asks first (preflight) and
+     * Laravel's HandleCors answers from `cors.allowed_headers`. `['*']` (Laravel's default) already allows it; a list
+     * gets the header added. HandleCors reads the config on each request, so this holds for every request.
+     */
+    protected function allowTraceHeaderInCors(): void
+    {
+        $config = $this->app['config'];
+        $headers = $config->get('cors.allowed_headers');
+        if (! is_array($headers) || in_array('*', $headers, true)) {
+            return;
+        }
+        foreach ($headers as $h) {
+            if (is_string($h) && strcasecmp($h, 'X-BugHub-Trace') === 0) {
+                return;
+            }
+        }
+        $headers[] = 'X-BugHub-Trace';
+        $config->set('cors.allowed_headers', $headers);
     }
 }
