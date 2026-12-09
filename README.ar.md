@@ -1,0 +1,140 @@
+<div dir="rtl">
+
+# amirgaber-dev/bughub-laravel
+
+[English](README.md)
+
+حزمة لارافيل لمنصة BugHub، المنصة المركزية لبلاغات الاختبار. حزمة واحدة تُركَّب في أي مشروع لارافيل وتقدّم:
+
+- **مساران موقّعان**: `POST /bughub/enrich` و`POST /bughub/notify`. التوقيع HMAC على `ts.body` بمفتاح السيرفر، وصلاحيته ±300 ثانية، والردود موقّعة كذلك.
+- **إثراء البلاغ**: سطور سجل الخادم الخاصة بالحساب ومعرّفاته، ووقت حدوث المشكلة (`happened_ago`)، وحالة الحساب، وسجل الإشعارات، والطرف الآخر، ولقطات المشروع.
+- **سجل الإشعارات**: جدول يُكتب من `BugHub::logPush()` ومن مستمع `NotificationSent/Failed`، ويُحذف ما مضى عليه 3 أيام.
+- **أمر `php artisan bughub:deployed`**: يوضع في آخر `deploy.sh`، ويرسل إلى المنصة الـ commits منذ آخر رفع.
+- **زر الإبلاغ `<x-bughub::widget />`**: يوضع في قالب لوحة التحكم، وهوية المشرف موقّعة من الخادم.
+- **صفحة «بلاغات الاختبار»**: تعرض بلاغات هذا المشروع من المنصة (قائمة، وتفاصيل، ورد، وتغيير حالة). مطفأة افتراضيًا.
+
+تعمل مع لارافيل 9 و10 و11 و12 (PHP ≥ 8.0).
+
+## التركيب
+
+</div>
+
+```bash
+composer require amirgaber-dev/bughub-laravel
+php artisan bughub:install
+php artisan migrate
+```
+
+<div dir="rtl">
+
+لا تزال الحزمة خارج Packagist، فأضف مستودعها إلى `composer.json` قبل `composer require`:
+
+</div>
+
+```bash
+composer config repositories.bughub vcs https://github.com/amirgaber-dev/bughub-laravel
+```
+
+<div dir="rtl">
+
+- `bughub:install` ينشر ملف الإعدادات، ويتحقق من مفاتيح `.env`، ويطبع ما يلزم إضافته في المشروع.
+- `migrate` ينشئ جدول سجل الإشعارات `bughub_push_log`.
+- يمكن تشغيل `bughub:install` أكثر من مرة: `--force` يستبدل ملف الإعدادات المنشور، و`--skip-publish` يطبع فقط.
+
+ملف `.env`:
+
+</div>
+
+```
+BUGHUB_URL=https://hub.example.com
+BUGHUB_PROJECT=my-project
+BUGHUB_SERVER_KEY=…
+```
+
+<div dir="rtl">
+
+- `BUGHUB_PROJECT`: المعرّف المختصر (slug) للمشروع في المنصة.
+- `BUGHUB_SERVER_KEY`: مفتاح سيرفر المشروع، من المنصة › المشروع › المفاتيح.
+
+## ربط الحزمة بالمشروع (`config/bughub.php`)
+
+| المفتاح | الواجهة | الوظيفة |
+| --- | --- | --- |
+| `account_resolver` | `Contracts\AccountResolver` | من رقم الجوال إلى `Account` (المُبلِّغ والطرف الآخر)، ومن الـ model إلى `Account` لسجل الإشعارات |
+| `context_providers` | `Contracts\ContextProvider[]` | لقطات المشروع (رحلة، طلب…). `$context->addLogId('trip', 12)` يوسّع البحث في السجل |
+| `push_sender` | `Contracts\PushSender` | يرسل رد المنصة أو تغيير الحالة إلى المختبِر كإشعار |
+
+- **الحساب (`Account`):** يحمل `type` و`id` و`name` و`phone`، ومصفوفة `state` حرة تظهر في البلاغ باسم `reporter_state`.
+- **الخصوصية:** أرقام الجوال تُخفى قبل خروجها من الخادم. والأسرار (`password` و`token` و`authorization`…) تُحذف من كل شيء.
+
+إذا كان المشروع يسجّل إشعاراته بنفسه، فاستدعِ من هناك:
+
+</div>
+
+```php
+BugHub::logPush($account, $type, $platform, 'sent'|'failed', $httpCode, $error);
+```
+
+<div dir="rtl">
+
+واجعل `push_log.listen_notifications` بقيمة `false`.
+
+## الرفع على الخادم
+
+</div>
+
+```bash
+php artisan bughub:deployed
+```
+
+<div dir="rtl">
+
+- **مكانه:** في آخر `deploy.sh`، ولا يُفشل الرفع أبدًا.
+- **آخر sha:** يُحفظ في `storage/app/bughub/last-deployed-sha`. إذا فشل الاتصال، يُعاد إرسال النطاق نفسه في المرة القادمة.
+- **الجزء:** يحدّده `bughub.deploy.part`، والافتراضي `backend`، ويجب أن يكون بوضع `deploy` في المنصة.
+
+## زر الإبلاغ
+
+</div>
+
+```blade
+<x-bughub::widget />
+```
+
+<div dir="rtl">
+
+- **متى يظهر:** فقط إذا وُجد مشرف مسجّل الدخول، من الـ guard المحدد في `bughub.widget.guard` أو من `BugHub::identityUsing(fn () => [...])`.
+- **إطفاؤه:** `BUGHUB_WIDGET=false`، أو `BugHub::showWidgetUsing(fn () => …)`.
+
+## صفحة «بلاغات الاختبار»
+
+- **تشغيلها:** مطفأة افتراضيًا. تُشغَّل بـ `BUGHUB_PAGE=true`، أو بـ `BugHub::pageEnabledUsing(fn () => SiteSetting::…)` لربطها بزر في لوحة التحكم.
+- **الصلاحية:** صلاحية Gate (`page.ability`)، و/أو `BugHub::authorizePageUsing(fn ($request) => …)`.
+- **المسارات الافتراضية:** على `/bughub-reports` (`bughub.index|show|reply|status`) مع `page.middleware`، وتُعرض داخل `page.layout` / `page.section`.
+- **الشكل:** واحد في كل مشروع، بملف CSS خاص بالحزمة لا يؤثر في بقية اللوحة، مع الوضعين الفاتح والداكن.
+
+المشروع الذي له مجموعة مسارات وصلاحيات خاصة بلوحة التحكم يضبط `'auto_register' => false`، ويستدعي داخل مجموعته:
+
+</div>
+
+```php
+BugHub::pageRoutes(['prefix' => 'bughub-reports']);   // صلاحية كل مسار: config page.route_actions
+```
+
+<div dir="rtl">
+
+## الاختبارات
+
+</div>
+
+```bash
+./scripts/test-matrix.sh     # Laravel 9 (testbench 7) و Laravel 12 (testbench 10)
+```
+
+<div dir="rtl">
+
+## الترخيص
+
+MIT. انظر [LICENSE](LICENSE).
+
+</div>

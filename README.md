@@ -1,5 +1,7 @@
 # amirgaber-dev/bughub-laravel
 
+[العربية](README.ar.md)
+
 The Laravel agent of BugHub (a central bug-report platform). One package for every Laravel project:
 
 - **Signed routes** `POST /bughub/enrich` and `POST /bughub/notify` (HMAC `ts.body` with the server key, ±300 s, answers signed too).
@@ -14,7 +16,8 @@ Supports Laravel 9, 10, 11, 12 (PHP ≥ 8.0).
 ## Install
 
 ```bash
-composer require amirgaber-dev/bughub-laravel          # or a `path` repository while developing
+composer config repositories.bughub vcs https://github.com/amirgaber-dev/bughub-laravel   # until it is on Packagist
+composer require amirgaber-dev/bughub-laravel
 php artisan bughub:install                    # publishes the config, checks the env keys, prints what to add
 php artisan migrate                           # bughub_push_log
 ```
