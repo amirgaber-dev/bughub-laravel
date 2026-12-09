@@ -1,0 +1,8 @@
+@if($show)
+<button type="button" class="bughub-widget-button" data-bughub-open title="{{ $label }}" style="display:inline-flex;align-items:center;gap:6px;border:var(--bughub-widget-border,1px solid rgba(128,128,128,.4));background:transparent;color:var(--bughub-widget-color,inherit);border-radius:8px;padding:6px 12px;font:inherit;font-weight:var(--bughub-widget-weight,inherit);opacity:1;cursor:pointer">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2l1.9 1.9M16 2l-1.9 1.9M9 7.1V6a3 3 0 0 1 6 0v1.1"/><rect x="6" y="7" width="12" height="14" rx="6"/><path d="M12 11v6M3 13h3M18 13h3M4 7l2.5 2M20 7l-2.5 2M4 20l2.6-2M20 20l-2.6-2"/></svg>
+    <span>{{ $label }}</span>
+</button>
+<script>window.BugHubConfig = {!! json_encode($config, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) !!};</script>
+<script src="{{ $script }}" defer></script>
+@endif

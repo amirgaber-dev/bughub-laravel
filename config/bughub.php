@@ -1,0 +1,94 @@
+<?php
+
+return [
+    /*
+     | Master switch of the agent: the signed enrich / notify routes, the push log and the deploy command.
+     */
+    'enabled' => env('BUGHUB_ENABLED', true),
+
+    /*
+     | The hub (the central bug platform) and this project's identity in it.
+     | `server_key` signs both ways (hub → this server and this server → hub).
+     */
+    'hub_url'    => env('BUGHUB_URL', ''),
+    'project'    => env('BUGHUB_PROJECT', ''),      // the project's slug in the hub
+    'server_key' => env('BUGHUB_SERVER_KEY', ''),
+
+    // a signed request with a timestamp further than this many seconds off is refused
+    'clock_skew' => 300,
+
+    // routes the hub calls: POST {prefix}/enrich and POST {prefix}/notify
+    'route_prefix' => 'bughub',
+    'route_middleware' => [],
+
+    /*
+     | The project's hooks (classes resolved from the container).
+     */
+    'account_resolver'  => null,   // AmirGaberDev\BugHub\Contracts\AccountResolver
+    'context_providers' => [],     // AmirGaberDev\BugHub\Contracts\ContextProvider[]
+    'push_sender'       => null,   // AmirGaberDev\BugHub\Contracts\PushSender
+
+    /*
+     | Server log lines (newest files first, only the tail of each is read).
+     */
+    'logs' => [
+        'glob'        => storage_path('logs/laravel*.log'),   // daily and single files
+        'minutes'     => 10,                                  // window before «now» (plus happened_ago)
+        'tail_bytes'  => 2 * 1024 * 1024,                     // only the end of each file is read
+        'max_entries' => 60,
+        'max_bytes'   => 64 * 1024,
+        'files'       => 2,                                   // newest files read
+    ],
+
+    /*
+     | The push log: what was sent to an account, kept for the reports' evidence.
+     */
+    'push_log' => [
+        'enabled'           => true,
+        'table'             => 'bughub_push_log',
+        'connection'        => null,
+        'keep_days'         => 3,
+        'listen_notifications' => true,   // NotificationSent / NotificationFailed (turn off when the project calls BugHub::logPush itself)
+        'schedule'          => true,      // prune daily from the scheduler
+    ],
+
+    /*
+     | `php artisan bughub:deployed`: the commits since the last deploy go to the hub.
+     */
+    'deploy' => [
+        'part'       => 'backend',
+        'state_file' => storage_path('app/bughub/last-deployed-sha'),
+        'max_commits' => 500,
+        'git_path'   => null,                      // default base_path()
+    ],
+
+    /*
+     | <x-bughub::widget />: the report button for the admin layout.
+     */
+    'widget' => [
+        'enabled'   => env('BUGHUB_WIDGET', true),
+        'script'    => '/web/bughub.js',       // served by the hub (the web library)
+        'guard'     => null,                   // the admin guard whose user is the identity
+        'label'     => null,                   // default: the translation bughub::messages.widget_button
+    ],
+
+    /*
+     | The in-project page «بلاغات الاختبار»: this project's reports from the hub (list, detail, reply, status).
+     | Off by default. The project may also switch it with BugHub::pageEnabledUsing(fn () => …) (a dashboard setting).
+     */
+    'page' => [
+        'enabled'    => env('BUGHUB_PAGE', false),
+        'ability'    => null,                  // a Gate ability required of the signed-in user, e.g. 'view-bughub'
+        'auto_register' => true,               // false: the project calls BugHub::pageRoutes() inside its own admin group
+        'prefix'     => 'bughub-reports',
+        'middleware' => ['web', 'auth'],
+        'name'       => 'bughub.',             // route names: bughub.index, bughub.show, bughub.reply, bughub.status
+        'layout'     => 'bughub::layout',      // the host's admin layout view
+        'section'    => 'content',             // the section of that layout that holds the page
+        'route_actions' => [],                 // per route key (index, show, reply, status): extra route action keys (title, icon, type…)
+        'parts'      => [],   // extra part filter options; this project's parts come from the hub (cached by meta_ttl seconds)
+        'meta_ttl'   => 300,
+        'per_page'   => 50,
+        'poll_seconds' => 0,
+    ],
+];
