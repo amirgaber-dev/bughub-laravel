@@ -38,7 +38,7 @@ composer config repositories.bughub vcs https://github.com/amirgaber-dev/bughub-
 <div dir="rtl">
 
 - `bughub:install` ينشر ملف الإعدادات، ويتحقق من مفاتيح `.env`، ويطبع ما يلزم إضافته في المشروع.
-- `migrate` ينشئ جدول سجل الإشعارات `bughub_push_log`.
+- `migrate` ينشئ جدولي سجل الإشعارات `bughub_push_log` وسجل الطلبات `bughub_requests`.
 - يمكن تشغيل `bughub:install` أكثر من مرة: `--force` يستبدل ملف الإعدادات المنشور، و`--skip-publish` يطبع فقط.
 
 ملف `.env`:
@@ -78,6 +78,31 @@ BugHub::logPush($account, $type, $platform, 'sent'|'failed', $httpCode, $error);
 <div dir="rtl">
 
 واجعل `push_log.listen_notifications` بقيمة `false`.
+
+## أدلة للذكاء الاصطناعي: التتبع وسجل الطلبات ومعرّف الإشعار
+
+تُرسل التطبيقات الترويسة `X-BugHub-Trace: <install-id>.<n>` مع كل طلب. الوسيط `bughub.trace` (يُضاف تلقائيًا إلى مجموعة `api`؛ اجعل `bughub.trace.auto` بـ `false` لإضافته بنفسك إلى مساراتك) يقرؤها (حتى 80 حرفًا من `A-Za-z0-9._-`) ويضعها في سياق السجل (`Log::withContext(['bughub_trace' => …])` فيحملها كل سطر سجل في الطلب) ويسجّل الطلب في جدول `bughub_requests` (نفّذ `php artisan migrate`):
+
+- يُسجَّل الطلب إذا حمل معرّف تتبع أو كان له حساب مسجّل الدخول (عبر `identify()` في `AccountResolver`)؛
+- الطريقة والمسار مع الاستعلام والحالة والمدة ونصّا الطلب والرد (تُحذف الأسرار بنفس المفاتيح، وكل نص حتى 4 كيلوبايت، وما كان ملفًا أو ثنائيًا يصير `<binary N bytes>`)؛
+- للطلبات **التي لها معرّف تتبع**: حتى 100 استعلام SQL (`sql` و`bindings` مع إخفاء الأسرار `[removed]` وقصّ النصوص إلى 200 و`time_ms` و`connection`) والاستعلامات الفاشلة (`sql` و`error`)؛
+- كل استثناء أُبلغ عنه أثناء الطلب: `class` و`message` و`file` و`line` وأول 40 إطارًا في `trace` بصيغة `file:line function`؛
+- يبقى آخر 50 سجلًا لكل حساب، وتُحذف السجلات الأقدم من 3 أيام بالأمر `bughub:prune-requests` (مجدول يوميًا).
+
+مفاتيح `bughub.request_log.*`: `enabled` (افتراضيًا `true`)، `table` و`connection`، `keep` (50 لكل حساب)، `days` (3)، `schedule` (`true`).
+
+يُعيد الإثراء هذه السجلات في `server_requests` (حسب `trace_ids` في البلاغ ثم سجلات صاحب البلاغ ضمن نافذة وقته، حتى 50، الأقدم أولًا)، وأسطر السجل كاملة في `server_log_entries` (`at` و`level` و`message` و`context` و`stack_trace` حتى 40 إطارًا و`trace_id`)، ويبقى `server_logs` كما هو.
+
+**معرّف الإشعار.** لتعرف التطبيقات أي إشعار وصلها:
+
+```php
+$id = BugHub::newPushId();                                   // ULID
+$data['bughub_push_id'] = $id;                               // في بيانات الإشعار
+// … الإرسال …
+BugHub::logPush($account, $type, $platform, 'sent', 200, null, $id);   // يُرجع معرّف الإشعار (جديدًا إن لم تُعطه)
+```
+
+يحمل `recentPushes()` (حقل `pushes` في الإثراء) الحقل `push_id`. نفّذ `php artisan migrate` لعمود `push_id` الجديد.
 
 ## الرفع على الخادم
 

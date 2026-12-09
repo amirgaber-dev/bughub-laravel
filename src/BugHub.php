@@ -35,23 +35,36 @@ class BugHub
     }
 
     /**
-     * Records a push sent to an account. Never throws: a push must not fail because its log did.
+     * A new push id (a ULID). Create it before sending, put it in the push data as `bughub_push_id`, then pass it to
+     * logPush(): the apps report the push they received or opened with the same id.
+     */
+    public static function newPushId(): string
+    {
+        return strtolower((string) \Illuminate\Support\Str::ulid());
+    }
+
+    /**
+     * Records a push sent to an account and returns its push id (the given one, else a new one), or null when
+     * nothing was logged. Never throws: a push must not fail because its log did.
      *
      * @param Account|object|null $notifiable an Account, or a model the AccountResolver can identify
+     * @param string|null         $pushId     the id from newPushId() that was put in the push data as `bughub_push_id`
      */
-    public static function logPush(object|null $notifiable, ?string $type, ?string $platform, string $result, ?int $code = null, ?string $error = null): void
+    public static function logPush(object|null $notifiable, ?string $type, ?string $platform, string $result, ?int $code = null, ?string $error = null, ?string $pushId = null): ?string
     {
         try {
             if (! config('bughub.enabled') || ! config('bughub.push_log.enabled') || ! $notifiable) {
-                return;
+                return null;
             }
             $account = $notifiable instanceof Account ? $notifiable : self::resolver()?->identify($notifiable);
             if (! $account) {
-                return;
+                return null;
             }
+            $pushId = $pushId !== null && $pushId !== '' ? mb_substr($pushId, 0, 40) : self::newPushId();
             PushLog::create([
                 'account_type' => $account->type,
                 'account_id'   => (string) $account->id,
+                'push_id'      => $pushId,
                 'type'         => $type ? mb_substr($type, 0, 80) : null,
                 'platform'     => $platform ? mb_substr($platform, 0, 20) : null,
                 'result'       => mb_substr($result, 0, 20),
@@ -59,20 +72,33 @@ class BugHub
                 'error'        => $error ? mb_substr($error, 0, 190) : null,
                 'created_at'   => now(),
             ]);
+
+            return $pushId;
         } catch (\Throwable $e) {
             report($e);
+
+            return null;
         }
     }
 
-    /** The last pushes sent to an account, newest first. */
-    public static function recentPushes(Account $account, int $limit = 20): array
+    /**
+     * The last pushes sent to an account, newest first. `$alsoIds`: push ids (from a report) to include even when
+     * they are older than the last `$limit`.
+     */
+    public static function recentPushes(Account $account, int $limit = 20, array $alsoIds = []): array
     {
-        return PushLog::where('account_type', $account->type)->where('account_id', (string) $account->id)
-            ->latest('id')->limit($limit)->get()
-            ->map(fn ($p) => array_filter([
-                'at' => $p->created_at?->toIso8601String(), 'type' => $p->type, 'platform' => $p->platform,
-                'result' => $p->result, 'http_code' => $p->http_code, 'error' => $p->error,
-            ], fn ($v) => $v !== null))->all();
+        $rows = PushLog::where('account_type', $account->type)->where('account_id', (string) $account->id)
+            ->latest('id')->limit($limit)->get();
+        if ($alsoIds) {
+            $extra = PushLog::where('account_type', $account->type)->where('account_id', (string) $account->id)
+                ->whereIn('push_id', array_slice(array_map('strval', $alsoIds), 0, 30))->whereNotIn('id', $rows->pluck('id'))->latest('id')->get();
+            $rows = $rows->concat($extra)->sortByDesc('id')->values();
+        }
+
+        return $rows->map(fn ($p) => array_filter([
+            'at' => $p->created_at?->toIso8601String(), 'push_id' => $p->push_id, 'type' => $p->type, 'platform' => $p->platform,
+            'result' => $p->result, 'http_code' => $p->http_code, 'error' => $p->error,
+        ], fn ($v) => $v !== null))->all();
     }
 
     /* ----------------------------------------------------------- switches the project sets (a dashboard setting) */

@@ -53,6 +53,24 @@ return [
     ],
 
     /*
+     | The request log: the requests of the app's accounts and of traced requests (the `X-BugHub-Trace` header the
+     | SDKs send), with bodies (sanitized, 4 KB each), and for traced ones their SQL and the exceptions reported.
+     | The `bughub.trace` middleware records them; it is pushed onto the `api` group unless `trace.auto` is false
+     | (then add `bughub.trace` to the routes you want yourself).
+     */
+    'request_log' => [
+        'enabled'    => true,
+        'table'      => 'bughub_requests',
+        'connection' => null,
+        'keep'       => 50,       // rows kept per account
+        'days'       => 3,        // rows older than this are pruned
+        'schedule'   => true,     // prune daily from the scheduler
+    ],
+    'trace' => [
+        'auto' => true,
+    ],
+
+    /*
      | `php artisan bughub:deployed`: the commits since the last deploy go to the hub.
      */
     'deploy' => [

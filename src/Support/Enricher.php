@@ -4,6 +4,7 @@ namespace AmirGaberDev\BugHub\Support;
 
 use AmirGaberDev\BugHub\BugHub;
 use AmirGaberDev\BugHub\Contracts\ContextProvider;
+use AmirGaberDev\BugHub\Models\RequestLog;
 use Carbon\Carbon;
 
 /** Builds the answer of POST /bughub/enrich. */
@@ -43,14 +44,19 @@ class Enricher
             }
         }
 
-        $logs = $this->safely(fn () => $this->logs->read(array_filter([$reporter, $other]), [$phone, $otherPhone], $ctx->logIds(), $ago));
+        $traceIds = $this->strings($in['trace_ids'] ?? [], 50);
+        $pushIds = $this->strings($in['push_ids'] ?? [], 30);
+        $accounts = array_filter([$reporter, $other]);
+        $logs = $this->safely(fn () => $this->logs->read($accounts, [$phone, $otherPhone], $ctx->logIds(), $ago, $traceIds));
+        $entries = $this->safely(fn () => $this->logs->readEntries($accounts, [$phone, $otherPhone], $ctx->logIds(), $ago, $traceIds), []);
 
         $data = [
             'server_logs'    => $logs,
+            'server_log_entries' => $entries,
             'happened_ago'   => $ago,
             'account_found'  => (bool) $reporter,
             'reporter_state' => $reporter?->toArray(),
-            'pushes'         => $reporter ? $this->safely(fn () => BugHub::recentPushes($reporter), []) : [],
+            'pushes'         => $reporter ? $this->safely(fn () => BugHub::recentPushes($reporter, 20, $pushIds), []) : [],
             'other_party'    => $otherPhone ? [
                 'phone'   => Phone::mask($otherPhone),
                 'found'   => (bool) $other,
@@ -62,7 +68,51 @@ class Enricher
             'agent'          => ['name' => 'amirgaber-dev/bughub-laravel', 'at' => now()->toIso8601String()],
         ];
 
-        return Sanitizer::clean(array_filter($data, fn ($v) => $v !== null && $v !== []));
+        $data = Sanitizer::clean(array_filter($data, fn ($v) => $v !== null && $v !== []));
+        // the request log was sanitized when it was written (its bodies are JSON texts the string pass would break)
+        if ($requests = $this->safely(fn () => $this->requests($reporter, $traceIds, $ago), [])) {
+            $data['server_requests'] = $requests;
+        }
+
+        return $data;
+    }
+
+    /** @return string[] */
+    private function strings(mixed $list, int $max): array
+    {
+        return array_values(array_slice(array_filter(is_array($list) ? $list : [], fn ($v) => is_string($v) && $v !== '' && strlen($v) <= 80), 0, $max));
+    }
+
+    /**
+     * The request log rows of the report: by trace id first, then the reporter's rows inside the time window
+     * (as the log lines). At most 50, oldest first.
+     */
+    private function requests(?Account $reporter, array $traceIds, int $ago): array
+    {
+        if (! config('bughub.request_log.enabled')) {
+            return [];
+        }
+        $rows = $traceIds ? RequestLog::whereIn('trace_id', $traceIds)->orderByDesc('id')->limit(50)->get() : collect();
+        if ($reporter && $rows->count() < 50) {
+            $since = now()->subMinutes((int) config('bughub.logs.minutes') + $ago);
+            $more = RequestLog::where('account_type', $reporter->type)->where('account_id', (string) $reporter->id)
+                ->where('created_at', '>=', $since)->whereNotIn('id', $rows->pluck('id')->all())
+                ->orderByDesc('id')->limit(50 - $rows->count())->get();
+            $rows = $rows->concat($more);
+        }
+
+        return $rows->sortBy('id')->values()->map(fn ($r) => array_filter([
+            'trace_id'      => $r->trace_id,
+            'at'            => $r->created_at?->toIso8601String(),
+            'method'        => $r->method,
+            'path'          => $r->path,
+            'status'        => $r->status,
+            'duration_ms'   => $r->duration_ms,
+            'request_body'  => $r->request_body,
+            'response_body' => $r->response_body,
+            'queries'       => $r->queries,
+            'exceptions'    => $r->exceptions,
+        ], fn ($v) => $v !== null))->all();
     }
 
     private function ago(array $in, ?Carbon $occurred): int

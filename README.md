@@ -6,6 +6,7 @@ The Laravel agent of BugHub (a central bug-report platform). One package for eve
 
 - **Signed routes** `POST /bughub/enrich` and `POST /bughub/notify` (HMAC `ts.body` with the server key, ±300 s, answers signed too).
 - **Enrichment**: server log lines for the account and its ids, `happened_ago`, account state, push log, the other party, and the project's snapshots.
+- **AI evidence**: the `bughub.trace` middleware, a per-account request log with SQL and exceptions of traced requests, push ids.
 - **Push log** table written by `BugHub::logPush()` and by a `NotificationSent/Failed` listener, pruned after 3 days.
 - **`php artisan bughub:deployed`** for the end of `deploy.sh`: sends the commits since the last deployed sha to the hub.
 - **`<x-bughub::widget />`** for the admin layout: the report button, identity signed server-side.
@@ -19,7 +20,7 @@ Supports Laravel 9, 10, 11, 12 (PHP ≥ 8.0).
 composer config repositories.bughub vcs https://github.com/amirgaber-dev/bughub-laravel   # until it is on Packagist
 composer require amirgaber-dev/bughub-laravel
 php artisan bughub:install                    # publishes the config, checks the env keys, prints what to add
-php artisan migrate                           # bughub_push_log
+php artisan migrate                           # bughub_push_log, bughub_requests
 ```
 
 `bughub:install` is safe to run again (`--force` overwrites the published config, `--skip-publish` only prints).
@@ -43,6 +44,39 @@ BUGHUB_SERVER_KEY=…                 # the project's server key (hub › projec
 Each `Account` carries `type`, `id`, `name`, `phone` and a free `state` array (shown as `reporter_state`). Phones are masked before leaving the server; secrets (`password`, `token`, `authorization`…) are stripped from everything.
 
 If the project already logs its pushes itself, call `BugHub::logPush($account, $type, $platform, 'sent'|'failed', $httpCode, $error)` from there and set `push_log.listen_notifications` to `false`.
+
+## Evidence for AI: trace, request log, push ids
+
+The apps send `X-BugHub-Trace: <install-id>.<n>` with every request. The `bughub.trace` middleware (pushed onto the `api` group automatically; set `bughub.trace.auto` to `false` to add it to your own routes) reads it (at most 80 characters of `A-Za-z0-9._-`), puts it in the log context (`Log::withContext(['bughub_trace' => …])`, so every log line of the request carries it) and records the request in `bughub_requests` (run `php artisan migrate`):
+
+- a request is recorded when it carries a trace id or an authenticated account (the `AccountResolver`'s `identify()` of `$request->user()`);
+- method, path with query, status, duration, request and response bodies (secrets removed by the same keys as everywhere, each at most 4 KB, multipart and binary bodies become `<binary N bytes>`);
+- for requests **with a trace id**: up to 100 queries (`sql`, `bindings` with secrets as `[removed]` and strings cut to 200, `time_ms`, `connection`) and failed queries (`sql`, `error`);
+- every exception reported during the request: `class`, `message`, `file`, `line` and the first 40 frames of `trace` as `file:line function`;
+- the last 50 rows per account stay; rows older than 3 days are pruned by `bughub:prune-requests` (scheduled daily).
+
+| Key (`bughub.request_log.*`) | Default | |
+| --- | --- | --- |
+| `enabled` | `true` | Off: nothing is recorded and the middleware does nothing. |
+| `table`, `connection` | `bughub_requests`, `null` | |
+| `keep` | `50` | Rows kept per account. |
+| `days` | `3` | Older rows are pruned. |
+| `schedule` | `true` | Schedule `bughub:prune-requests` daily. |
+
+`bughub.trace.auto` (default `true`) pushes the middleware onto the `api` group.
+
+Enrichment returns these rows as `server_requests` (by the report's `trace_ids`, then the reporter's rows inside the report's time window; at most 50, oldest first), and the log lines as whole entries in `server_log_entries` (`at`, `level`, `message`, `context`, `stack_trace` cut to 40 frames, `trace_id`); `server_logs` stays the same text.
+
+**Push ids.** Let the apps tell which push they received:
+
+```php
+$id = BugHub::newPushId();                                   // a ULID
+$data['bughub_push_id'] = $id;                               // in the push data
+// … send …
+BugHub::logPush($account, $type, $platform, 'sent', 200, null, $id);   // returns the push id (a new one when none is given)
+```
+
+`recentPushes()` (the `pushes` of the enrichment) carries `push_id`. Run `php artisan migrate` for the new `push_id` column.
 
 ## Deploys
 

@@ -15,6 +15,16 @@
   action and the controller's file, which name the report's screen. `bughub.widget.version` and
   `bughub.widget.trace_urls` (API origins on other hosts that get the `X-BugHub-Trace` header) are passed when set.
 - Needs a hub that accepts the signed identity on its app API (`X-BugHub-Identity`).
+- AI evidence: middleware `bughub.trace` (pushed onto the `api` group unless `bughub.trace.auto` is `false`) reads
+  `X-BugHub-Trace`, adds `bughub_trace` to the log context and records the request in the new `bughub_requests` table
+  (`bughub.request_log.*`: last 50 per account, 3 days, bodies sanitized to 4 KB; `bughub:prune-requests`, scheduled).
+- Traced requests also keep up to 100 SQL queries (bindings sanitized) and failed queries; every exception reported
+  during a recorded request is attached in full (first 40 frames).
+- Enrichment accepts `trace_ids` (≤ 50) and `push_ids` (≤ 30) and answers `server_requests` and `server_log_entries`
+  (whole log entries with `trace_id` and a stack trace cut to 40 frames); `server_logs` keeps its shape (stack traces cut
+  to 40 frames too).
+- `BugHub::newPushId()`; `BugHub::logPush()` takes a `$pushId`, stores it (new nullable `push_id` column) and returns it;
+  `recentPushes()` carries `push_id`. Run `php artisan migrate`.
 
 ## 0.1.0
 

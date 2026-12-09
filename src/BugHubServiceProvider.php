@@ -5,7 +5,12 @@ namespace AmirGaberDev\BugHub;
 use AmirGaberDev\BugHub\Console\DeployedCommand;
 use AmirGaberDev\BugHub\Console\InstallCommand;
 use AmirGaberDev\BugHub\Console\PrunePushesCommand;
+use AmirGaberDev\BugHub\Console\PruneRequestsCommand;
+use AmirGaberDev\BugHub\Http\Middleware\TraceRequests;
 use AmirGaberDev\BugHub\Listeners\LogNotification;
+use AmirGaberDev\BugHub\Support\RequestRecorder;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Notifications\Events\NotificationFailed;
 use Illuminate\Notifications\Events\NotificationSent;
@@ -41,8 +46,20 @@ class BugHubServiceProvider extends ServiceProvider
         $this->publishes([$root . '/resources/views' => resource_path('views/vendor/bughub')], 'bughub-views');
         $this->publishes([$root . '/resources/lang' => $this->app->langPath('vendor/bughub')], 'bughub-lang');
 
+        $router = $this->app['router'];
+        $router->aliasMiddleware('bughub.trace', TraceRequests::class);
+
         if (! config('bughub.enabled')) {
             return;
+        }
+
+        if (config('bughub.request_log.enabled')) {
+            Event::listen(QueryExecuted::class, fn ($e) => RequestRecorder::current()?->query($e));
+            Event::listen(MessageLogged::class, fn ($e) => RequestRecorder::current()?->logged($e));
+            if (config('bughub.trace.auto') !== false) {
+                // After every provider has booted: some (Sanctum) re-sync the kernel's groups into the router and would drop an earlier push.
+                $this->app->booted(fn () => $router->pushMiddlewareToGroup('api', 'bughub.trace'));
+            }
         }
 
         Route::group([], $root . '/routes/hub.php');
@@ -56,9 +73,12 @@ class BugHubServiceProvider extends ServiceProvider
         }
 
         if ($this->app->runningInConsole()) {
-            $this->commands([InstallCommand::class, DeployedCommand::class, PrunePushesCommand::class]);
+            $this->commands([InstallCommand::class, DeployedCommand::class, PrunePushesCommand::class, PruneRequestsCommand::class]);
             if (config('bughub.push_log.schedule')) {
                 $this->callAfterResolving(Schedule::class, fn (Schedule $s) => $s->command('bughub:prune-pushes')->daily());
+            }
+            if (config('bughub.request_log.enabled') && config('bughub.request_log.schedule')) {
+                $this->callAfterResolving(Schedule::class, fn (Schedule $s) => $s->command('bughub:prune-requests')->daily());
             }
         }
     }
