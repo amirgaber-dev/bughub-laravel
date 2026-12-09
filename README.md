@@ -69,6 +69,11 @@ It renders the report button and loads the web SDK ([bughub-web](https://github.
 | `floating` | `false` | Also show the SDK's draggable button. |
 | `primary` | the page's | The SDK's colour (default: `--bs-primary`, `.btn-primary`…). |
 | `button` | `true` | `false` when the layout has its own `[data-bughub-open]` element. |
+| `commit` | the last `bughub:deployed` sha, else the checkout's HEAD | The commit the server runs, so an AI reads the same code. |
+| `version` | none | The version shown in the report. |
+| `trace_urls` | none | API origins on other hosts whose requests get `X-BugHub-Trace` (the page's own origin always does); their CORS must allow the header. |
+
+Each report also names the page's code: its route name, the controller action and the controller's file (`HomeController@dashboard (admin.dashboard)`).
 
 The hub must know the project's server key (the same `BUGHUB_SERVER_KEY`); a signature is valid for the hub's `BUGHUB_IDENTITY_TTL` (12 hours by default).
 

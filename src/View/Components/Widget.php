@@ -51,7 +51,74 @@ class Widget extends Component
             'variant'   => config('bughub.widget.variant', 'dashboard'),
             'floating'  => (bool) config('bughub.widget.floating', false),
             'primary'   => config('bughub.widget.primary'),
-        ], fn ($v) => $v !== null);
+            // what an AI needs to find the code: the commit the server runs and the page's route and controller
+            'commit'     => self::commit(),
+            'version'    => config('bughub.widget.version'),
+            'trace_urls' => config('bughub.widget.trace_urls'),
+        ] + self::screen(), fn ($v) => $v !== null && $v !== '');
+    }
+
+    /** The commit this server runs: `bughub.widget.commit`, else the last `bughub:deployed` sha, else the checkout's HEAD. */
+    public static function commit(): ?string
+    {
+        $set = (string) config('bughub.widget.commit');
+        if ($set !== '') {
+            return substr($set, 0, 40);
+        }
+        $file = (string) config('bughub.deploy.state_file');
+        if ($file !== '' && is_file($file) && preg_match('/^[0-9a-f]{7,40}$/', $sha = trim((string) @file_get_contents($file)))) {
+            return $sha;
+        }
+        $git = rtrim((string) (config('bughub.deploy.git_path') ?: base_path()), '/') . '/.git';
+        // a worktree: `.git` is a file naming its own git dir, whose refs live in the common dir
+        if (is_file($git) && preg_match('/^gitdir: (.+)$/m', (string) @file_get_contents($git), $m)) {
+            $git = str_starts_with($m[1], '/') ? $m[1] : dirname($git) . '/' . $m[1];
+        }
+        $common = is_file("$git/commondir") ? trim((string) @file_get_contents("$git/commondir")) : '';
+        $common = $common === '' ? $git : (str_starts_with($common, '/') ? $common : "$git/$common");
+        $head = is_file("$git/HEAD") ? trim((string) @file_get_contents("$git/HEAD")) : '';
+        if (preg_match('/^[0-9a-f]{40}$/', $head)) {
+            return $head;
+        }
+        if (! str_starts_with($head, 'ref: ')) {
+            return null;
+        }
+        $ref = substr($head, 5);
+        foreach ([$git, $common] as $dir) {
+            if (is_file("$dir/$ref")) {
+                return trim((string) @file_get_contents("$dir/$ref")) ?: null;
+            }
+            if (is_file("$dir/packed-refs") && preg_match('/^([0-9a-f]{40}) ' . preg_quote($ref, '/') . '$/m', (string) @file_get_contents("$dir/packed-refs"), $m)) {
+                return $m[1];
+            }
+        }
+
+        return null;
+    }
+
+    /** The page's route name, its controller action and the controller's file, so the report's screen names the code. */
+    public static function screen(): array
+    {
+        $route = request()->route();
+        if (! $route) {
+            return [];
+        }
+        $action = $route->getActionName();
+        $out = ['route' => $route->getName()];
+        if ($action && $action !== 'Closure') {
+            $class = str_contains($action, '@') ? strstr($action, '@', true) : $action;
+            $out['action'] = class_basename($class) . (str_contains($action, '@') ? '@' . substr(strrchr($action, '@'), 1) : '');
+            try {
+                $file = (new \ReflectionClass($class))->getFileName();
+                if ($file && str_starts_with($file, base_path())) {
+                    $out['file'] = ltrim(substr($file, strlen(base_path())), '/');
+                }
+            } catch (\ReflectionException) {
+                // a controller that is not a class
+            }
+        }
+
+        return $out;
     }
 
     public function render()

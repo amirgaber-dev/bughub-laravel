@@ -10,6 +10,10 @@
 - The button hides itself when the hub says the admin may not report, and shows the number of drafts and queued
   reports.
 - An identity without an `id` shows nothing.
+- What an AI needs to find the code goes to the SDK: the commit the server runs (`bughub.widget.commit`, else the
+  last `bughub:deployed` sha, else the checkout's HEAD, worktrees included), and the page's route name, controller
+  action and the controller's file, which name the report's screen. `bughub.widget.version` and
+  `bughub.widget.trace_urls` (API origins on other hosts that get the `X-BugHub-Trace` header) are passed when set.
 - Needs a hub that accepts the signed identity on its app API (`X-BugHub-Identity`).
 
 ## 0.1.0

@@ -41,6 +41,39 @@ class WidgetTest extends TestCase
         $this->assertStringNotContainsString('<button', $html);
     }
 
+    public function test_the_commit_and_the_page_route_go_to_the_sdk(): void
+    {
+        BugHub::identityUsing(fn () => ['id' => 1]);
+        config(['bughub.widget.commit' => 'abc1234', 'bughub.widget.trace_urls' => ['https://api.example.test']]);
+        \Illuminate\Support\Facades\Route::get('/admin/orders', [\AmirGaberDev\BugHub\Tests\Fixtures\OrdersController::class, 'index'])->name('admin.orders.index');
+        // the controller's file is given relative to the project (here the package plays the project)
+        $base = $this->app->basePath();
+        $this->app->setBasePath(dirname(__DIR__, 2));
+        $cfg = $this->widgetConfig($this->get('/admin/orders')->getContent());
+        $this->app->setBasePath($base);
+        $this->assertSame('abc1234', $cfg['commit']);
+        $this->assertSame(['https://api.example.test'], $cfg['trace_urls']);
+        $this->assertSame('admin.orders.index', $cfg['route']);
+        $this->assertSame('OrdersController@index', $cfg['action']);
+        $this->assertSame('tests/Fixtures/OrdersController.php', $cfg['file']);
+    }
+
+    public function test_the_commit_falls_back_to_the_last_deployed_sha(): void
+    {
+        $file = sys_get_temp_dir() . '/bughub-widget-' . uniqid() . '.sha';
+        file_put_contents($file, "0123456789abcdef0123456789abcdef01234567\n");
+        config(['bughub.widget.commit' => null, 'bughub.deploy.state_file' => $file]);
+        $this->assertSame('0123456789abcdef0123456789abcdef01234567', \AmirGaberDev\BugHub\View\Components\Widget::commit());
+        unlink($file);
+    }
+
+    private function widgetConfig(string $html): array
+    {
+        preg_match('/BugHubConfig = (\{.*?\});<\/script>/s', $html, $m);
+
+        return json_decode($m[1] ?? '{}', true);
+    }
+
     public function test_an_identity_without_id_shows_nothing(): void
     {
         BugHub::identityUsing(fn () => ['name' => 'No id']);
