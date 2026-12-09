@@ -5,6 +5,7 @@ namespace AmirGaberDev\BugHub\Tests\Feature;
 use AmirGaberDev\BugHub\BugHub;
 use AmirGaberDev\BugHub\Models\PushLog;
 use AmirGaberDev\BugHub\Models\RequestLog;
+use AmirGaberDev\BugHub\Support\Sanitizer;
 use AmirGaberDev\BugHub\Support\Account;
 use AmirGaberDev\BugHub\Tests\TestCase;
 use Illuminate\Auth\GenericUser;
@@ -53,6 +54,10 @@ class RequestLogTest extends TestCase
                 throw new \DomainException('bad thing happened');
             });
             Route::get('plain', fn () => 'plain');
+            // a coupon: `code` is data, and the 422 says which field failed
+            Route::post('coupons', fn () => response()->json(['message' => 'The code field is invalid.', 'errors' => ['code' => ['The code field is invalid.']], 'code' => 'COUPON_EXPIRED'], 422));
+            // a one-time code to sign in: what is sent is a secret, what the server answers is not
+            Route::post('auth/verify-otp', fn () => response()->json(['message' => 'Wrong code', 'code' => 'OTP_INVALID'], 422));
         });
         // a dashboard page's own calls (the web SDK traces them): the `web` group records only traced requests
         $this->app['router']->pushMiddlewareToGroup('web', 'bughub.trace:traced');
@@ -78,6 +83,31 @@ class RequestLogTest extends TestCase
         $this->assertContains('bughub.trace', $router->getMiddlewareGroups()['api']);
         $this->app->boot();
         $this->assertContains('bughub.trace:traced', $router->getMiddlewareGroups()['web']);
+    }
+
+    public function test_code_is_kept_in_responses_and_other_requests_and_removed_in_what_is_sent_to_auth_paths(): void
+    {
+        $this->postJson('/api/coupons?code=WINTER25', ['code' => 'WINTER25'], $this->trace('c.1'))->assertStatus(422);
+        $this->postJson('/api/auth/verify-otp?code=4821', ['phone' => '0555', 'code' => '4821', 'otp' => '4821'], $this->trace('c.2'))->assertStatus(422);
+
+        $coupon = RequestLog::where('trace_id', 'c.1')->first();
+        $this->assertStringContainsString('code=WINTER25', $coupon->path);
+        $this->assertSame(['code' => 'WINTER25'], json_decode($coupon->request_body, true));
+        $this->assertSame(['code' => ['The code field is invalid.']], json_decode($coupon->response_body, true)['errors']);
+        $this->assertSame('COUPON_EXPIRED', json_decode($coupon->response_body, true)['code']);
+
+        $otp = RequestLog::where('trace_id', 'c.2')->first();
+        $this->assertStringNotContainsString('4821', $otp->path . $otp->request_body);
+        $this->assertSame(['phone' => '0555', 'code' => '[removed]', 'otp' => '[removed]'], json_decode($otp->request_body, true));
+        $this->assertSame('OTP_INVALID', json_decode($otp->response_body, true)['code']);
+    }
+
+    public function test_logs_and_other_text_stay_cautious_about_code(): void
+    {
+        $this->assertSame('sent code=[removed]', Sanitizer::clean('sent code=4821'));
+        $this->assertSame(['code' => '[removed]'], Sanitizer::clean(['code' => '4821']));
+        $this->assertSame(['code' => 'E42'], Sanitizer::clean(['code' => 'E42'], null, false));
+        $this->assertSame(['otp' => '[removed]', 'token' => '[removed]'], Sanitizer::clean(['otp' => '1', 'token' => 't'], null, false));
     }
 
     public function test_on_web_routes_only_traced_requests_are_recorded(): void

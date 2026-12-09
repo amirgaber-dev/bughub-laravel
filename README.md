@@ -50,7 +50,7 @@ If the project already logs its pushes itself, call `BugHub::logPush($account, $
 The apps send `X-BugHub-Trace: <install-id>.<n>` with every request. The `bughub.trace` middleware (pushed onto the `api` group automatically; set `bughub.trace.auto` to `false` to add it to your own routes) reads it (at most 80 characters of `A-Za-z0-9._-`), puts it in the log context (`Log::withContext(['bughub_trace' => …])`, so every log line of the request carries it) and records the request in `bughub_requests` (run `php artisan migrate`):
 
 - a request is recorded when it carries a trace id or an authenticated account (the `AccountResolver`'s `identify()` of `$request->user()`);
-- method, path with query, status, duration, request and response bodies (secrets removed by the same keys as everywhere, each at most 4 KB, multipart and binary bodies become `<binary N bytes>`);
+- method, path with query, status, duration, request and response bodies (secrets removed by the same keys as everywhere, except that `code` is removed only from what is sent to a sign-in or one-time-code path (`otp`, `verify`, `login`, `auth`…): in responses and other requests it is a validation field or an error code; each at most 4 KB, multipart and binary bodies become `<binary N bytes>`);
 - for requests **with a trace id**: up to 100 queries (`sql`, `bindings` with secrets as `[removed]` and strings cut to 200, `time_ms`, `connection`) and failed queries (`sql`, `error`);
 - every exception reported during the request: `class`, `message`, `file`, `line` and the first 40 frames of `trace` as `file:line function`;
 - the last 50 rows per account stay; rows older than 3 days are pruned by `bughub:prune-requests` (scheduled daily).

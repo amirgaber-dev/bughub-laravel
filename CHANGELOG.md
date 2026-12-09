@@ -2,6 +2,9 @@
 
 ## 0.2.0
 
+- The request log removes `code` only from what is sent to sign-in and one-time-code paths; a response's `code`
+  (a 422 field, an error code) stays, since that is what a fix needs.
+
 - `<x-bughub::widget />` loads the web SDK (amirgaber-dev/bughub-web) instead of the hub's placeholder script:
   the jsDelivr build of bughub-web v0.1.0 by default, overridable with `bughub.widget.script` /
   `BUGHUB_WIDGET_SCRIPT` (a full URL or a path on the hub).

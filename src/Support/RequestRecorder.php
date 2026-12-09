@@ -113,15 +113,17 @@ class RequestRecorder
                 return;
             }
             $cfg = (array) config('bughub.request_log');
+            // a `code` sent to a sign-in or one-time-code endpoint is a secret; in what the server answers it never is
+            $auth = Sanitizer::isAuthPath($request->path());
             RequestLog::create([
                 'trace_id'      => $this->traceId,
                 'account_type'  => $account?->type,
                 'account_id'    => $account ? (string) $account->id : null,
                 'method'        => mb_substr($request->method(), 0, 10),
-                'path'          => Sanitizer::clean(mb_substr($request->getRequestUri(), 0, 1000)),
+                'path'          => Sanitizer::clean(mb_substr($request->getRequestUri(), 0, 1000), null, $auth),
                 'status'        => $response?->getStatusCode(),
                 'duration_ms'   => (int) round((microtime(true) - $this->start) * 1000),
-                'request_body'  => self::requestBody($request),
+                'request_body'  => self::requestBody($request, $auth),
                 'response_body' => $response ? self::responseBody($response) : null,
                 'queries'       => $this->queries ?: null,
                 'exceptions'    => $this->exceptions ?: null,
@@ -158,7 +160,7 @@ class RequestRecorder
 
     /* ---------------------------------------------------------------------------------------- formatting */
 
-    public static function requestBody(Request $request): ?string
+    public static function requestBody(Request $request, bool $auth = true): ?string
     {
         $type = strtolower((string) $request->header('Content-Type'));
         if (str_contains($type, 'multipart/') || $request->allFiles()) {
@@ -171,10 +173,10 @@ class RequestRecorder
         if ($raw === '' || str_contains($type, 'x-www-form-urlencoded')) {
             $data = $request->post();
 
-            return $data ? self::body(json_encode(Sanitizer::clean($data), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR), false) : null;
+            return $data ? self::body(json_encode(Sanitizer::clean($data, null, $auth), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR), false) : null;
         }
 
-        return self::bodyOf($raw, $type);
+        return self::bodyOf($raw, $type, $auth);
     }
 
     public static function responseBody(Response $response): ?string
@@ -190,10 +192,10 @@ class RequestRecorder
             return null;
         }
 
-        return self::bodyOf($content, strtolower((string) $response->headers->get('Content-Type')));
+        return self::bodyOf($content, strtolower((string) $response->headers->get('Content-Type')), false);
     }
 
-    private static function bodyOf(string $raw, string $type): ?string
+    private static function bodyOf(string $raw, string $type, bool $auth): ?string
     {
         $text = $type === '' || preg_match('#json|text/|xml|javascript|x-www-form-urlencoded#', $type);
         if (! $text || ! mb_check_encoding($raw, 'UTF-8')) {
@@ -204,16 +206,16 @@ class RequestRecorder
             return null;
         }
         if (is_array($decoded)) {
-            return self::body(json_encode(Sanitizer::clean($decoded), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR), false);
+            return self::body(json_encode(Sanitizer::clean($decoded, null, $auth), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR), false);
         }
 
-        return self::body($raw);
+        return self::body($raw, true, $auth);
     }
 
     /** @param bool $clean run the text through the string sanitizer (not for JSON that was cleaned by key already) */
-    private static function body(string|false $text, bool $clean = true): string
+    private static function body(string|false $text, bool $clean = true, bool $auth = true): string
     {
-        return mb_strcut($clean ? (string) Sanitizer::clean((string) $text) : (string) $text, 0, self::BODY_BYTES, 'UTF-8');
+        return mb_strcut($clean ? (string) Sanitizer::clean((string) $text, null, $auth) : (string) $text, 0, self::BODY_BYTES, 'UTF-8');
     }
 
     /** The SQL text: a secret column compared with a literal loses the literal (placeholders stay as they are). */
