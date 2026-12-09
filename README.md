@@ -58,7 +58,19 @@ The last deployed sha is kept in `storage/app/bughub/last-deployed-sha`; a faile
 <x-bughub::widget />
 ```
 
-Shows nothing unless a signed-in admin is found (guard `bughub.widget.guard`, or `BugHub::identityUsing(fn () => [...])`). Turn it off with `BUGHUB_WIDGET=false` or `BugHub::showWidgetUsing(fn () => …)`.
+Shows nothing unless a signed-in admin is found (guard `bughub.widget.guard`, or `BugHub::identityUsing(fn () => [...])`, which must return an `id`). Turn it off with `BUGHUB_WIDGET=false` or `BugHub::showWidgetUsing(fn () => …)`.
+
+It renders the report button and loads the web SDK ([bughub-web](https://github.com/amirgaber-dev/bughub-web)) with the admin's identity **signed here with the server key**: the page carries no app key, and the hub knows who reports (its «My reports» follow the admin on any browser). The SDK records the page's errors, failed requests with their responses, the steps (page changes, clicks) and a screenshot, and offers the draft drawer, screen recording, pasting images and «My reports».
+
+| `bughub.widget.*` | Default | |
+| --- | --- | --- |
+| `script` | `https://cdn.jsdelivr.net/gh/amirgaber-dev/bughub-web@v0.1.0/dist/bughub.iife.js` (`BUGHUB_WIDGET_SCRIPT`) | A full URL, or a path on the hub. |
+| `part` / `variant` | `dashboard` / `dashboard` | The part a report starts with (the tester may change it), and the `app` sent. |
+| `floating` | `false` | Also show the SDK's draggable button. |
+| `primary` | the page's | The SDK's colour (default: `--bs-primary`, `.btn-primary`…). |
+| `button` | `true` | `false` when the layout has its own `[data-bughub-open]` element. |
+
+The hub must know the project's server key (the same `BUGHUB_SERVER_KEY`); a signature is valid for the hub's `BUGHUB_IDENTITY_TTL` (12 hours by default).
 
 ## The page
 

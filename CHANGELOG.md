@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.0
+
+- `<x-bughub::widget />` loads the web SDK (amirgaber-dev/bughub-web) instead of the hub's placeholder script:
+  the jsDelivr build of bughub-web v0.1.0 by default, overridable with `bughub.widget.script` /
+  `BUGHUB_WIDGET_SCRIPT` (a full URL or a path on the hub).
+- The signed identity carries the admin's `type` (`admin` by default) and the widget passes the language, the part
+  and variant (`dashboard`), and the new options `floating`, `primary` and `button`.
+- The button hides itself when the hub says the admin may not report, and shows the number of drafts and queued
+  reports.
+- An identity without an `id` shows nothing.
+- Needs a hub that accepts the signed identity on its app API (`X-BugHub-Identity`).
+
 ## 0.1.0
 
 First public release.

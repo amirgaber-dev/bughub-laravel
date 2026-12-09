@@ -67,9 +67,15 @@ return [
      */
     'widget' => [
         'enabled'   => env('BUGHUB_WIDGET', true),
-        'script'    => '/web/bughub.js',       // served by the hub (the web library)
+        // the web SDK (amirgaber-dev/bughub-web): a full URL, or a path on the hub (e.g. /web/bughub.js)
+        'script'    => env('BUGHUB_WIDGET_SCRIPT', 'https://cdn.jsdelivr.net/gh/amirgaber-dev/bughub-web@v0.1.0/dist/bughub.iife.js'),
         'guard'     => null,                   // the admin guard whose user is the identity
         'label'     => null,                   // default: the translation bughub::messages.widget_button
+        'part'      => 'dashboard',            // the part a report from the dashboard starts with (the tester may change it)
+        'variant'   => 'dashboard',            // sent as `app`
+        'floating'  => false,                  // also show the SDK's draggable floating button
+        'primary'   => null,                   // the SDK's colour; default: the page's own (--bs-primary, .btn-primary…)
+        'button'    => true,                   // render the report button; false when the layout has its own [data-bughub-open]
     ],
 
     /*
