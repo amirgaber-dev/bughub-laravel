@@ -16,9 +16,13 @@ class TraceRequests
 {
     public const HEADER = 'X-BugHub-Trace';
 
-    public function handle(Request $request, Closure $next)
+    /** `$only` = `traced`: record only requests that carry a trace id (the `web` group: not every page view). */
+    public function handle(Request $request, Closure $next, ?string $only = null)
     {
         if (! config('bughub.enabled') || ! config('bughub.request_log.enabled')) {
+            return $next($request);
+        }
+        if ($only === 'traced' && RequestRecorder::cleanTraceId($request->header(self::HEADER)) === null) {
             return $next($request);
         }
         $recorder = null;

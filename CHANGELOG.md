@@ -15,7 +15,7 @@
   action and the controller's file, which name the report's screen. `bughub.widget.version` and
   `bughub.widget.trace_urls` (API origins on other hosts that get the `X-BugHub-Trace` header) are passed when set.
 - Needs a hub that accepts the signed identity on its app API (`X-BugHub-Identity`).
-- AI evidence: middleware `bughub.trace` (pushed onto the `api` group unless `bughub.trace.auto` is `false`) reads
+- AI evidence: middleware `bughub.trace` (pushed onto the `api` group, and as `bughub.trace:traced` onto `web` for a dashboard's traced calls, unless `bughub.trace.auto` is `false`) reads
   `X-BugHub-Trace`, adds `bughub_trace` to the log context and records the request in the new `bughub_requests` table
   (`bughub.request_log.*`: last 50 per account, 3 days, bodies sanitized to 4 KB; `bughub:prune-requests`, scheduled).
 - Traced requests also keep up to 100 SQL queries (bindings sanitized) and failed queries; every exception reported

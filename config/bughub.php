@@ -55,8 +55,8 @@ return [
     /*
      | The request log: the requests of the app's accounts and of traced requests (the `X-BugHub-Trace` header the
      | SDKs send), with bodies (sanitized, 4 KB each), and for traced ones their SQL and the exceptions reported.
-     | The `bughub.trace` middleware records them; it is pushed onto the `api` group unless `trace.auto` is false
-     | (then add `bughub.trace` to the routes you want yourself).
+     | The `bughub.trace` middleware records them; it is pushed onto the `api` group (and as `bughub.trace:traced`,
+     | traced requests only, onto `web`) unless `trace.auto` is false (then add it to the routes you want yourself).
      */
     'request_log' => [
         'enabled'    => true,
@@ -68,6 +68,9 @@ return [
     ],
     'trace' => [
         'auto' => true,
+        // also on the `web` group, for the dashboard pages the web SDK reports from: there only traced requests
+        // (the page's own calls carrying `X-BugHub-Trace`) are recorded, never every page view
+        'web'  => true,
     ],
 
     /*

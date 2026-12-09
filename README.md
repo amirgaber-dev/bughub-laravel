@@ -63,7 +63,7 @@ The apps send `X-BugHub-Trace: <install-id>.<n>` with every request. The `bughub
 | `days` | `3` | Older rows are pruned. |
 | `schedule` | `true` | Schedule `bughub:prune-requests` daily. |
 
-`bughub.trace.auto` (default `true`) pushes the middleware onto the `api` group.
+`bughub.trace.auto` (default `true`) pushes the middleware onto the `api` group, and `bughub.trace.web` (default `true`) onto the `web` group as `bughub.trace:traced`: a dashboard page's own calls that carry a trace id (the web SDK adds one) are recorded, never plain page views.
 
 Enrichment returns these rows as `server_requests` (by the report's `trace_ids`, then the reporter's rows inside the report's time window; at most 50, oldest first), and the log lines as whole entries in `server_log_entries` (`at`, `level`, `message`, `context`, `stack_trace` cut to 40 frames, `trace_id`); `server_logs` stays the same text.
 

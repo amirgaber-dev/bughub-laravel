@@ -54,6 +54,11 @@ class RequestLogTest extends TestCase
             });
             Route::get('plain', fn () => 'plain');
         });
+        // a dashboard page's own calls (the web SDK traces them): the `web` group records only traced requests
+        $this->app['router']->pushMiddlewareToGroup('web', 'bughub.trace:traced');
+        Route::middleware('web')->group(function () {
+            Route::get('admin/stats', fn () => response()->json(['orders' => 3]));
+        });
     }
 
     private function as(string $type, int $id): static
@@ -71,6 +76,16 @@ class RequestLogTest extends TestCase
         $router = $this->app['router'];
         $this->assertArrayHasKey('bughub.trace', $router->getMiddleware());
         $this->assertContains('bughub.trace', $router->getMiddlewareGroups()['api']);
+        $this->app->boot();
+        $this->assertContains('bughub.trace:traced', $router->getMiddlewareGroups()['web']);
+    }
+
+    public function test_on_web_routes_only_traced_requests_are_recorded(): void
+    {
+        $this->as('admin', 4)->getJson('/admin/stats')->assertOk();
+        $this->assertSame(0, RequestLog::count());
+        $this->as('admin', 4)->getJson('/admin/stats', $this->trace('web1.7-3'))->assertOk();
+        $this->assertSame(['web1.7-3', '/admin/stats', 200], [RequestLog::first()->trace_id, RequestLog::first()->path, (int) RequestLog::first()->status]);
     }
 
     public function test_traced_request_is_recorded_with_sanitized_bodies_and_path(): void

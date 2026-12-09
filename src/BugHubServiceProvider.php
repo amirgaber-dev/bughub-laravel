@@ -58,7 +58,12 @@ class BugHubServiceProvider extends ServiceProvider
             Event::listen(MessageLogged::class, fn ($e) => RequestRecorder::current()?->logged($e));
             if (config('bughub.trace.auto') !== false) {
                 // After every provider has booted: some (Sanctum) re-sync the kernel's groups into the router and would drop an earlier push.
-                $this->app->booted(fn () => $router->pushMiddlewareToGroup('api', 'bughub.trace'));
+                $this->app->booted(function () use ($router) {
+                    $router->pushMiddlewareToGroup('api', 'bughub.trace');
+                    if (config('bughub.trace.web') !== false) {
+                        $router->pushMiddlewareToGroup('web', 'bughub.trace:traced');
+                    }
+                });
             }
         }
 
