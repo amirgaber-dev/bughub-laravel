@@ -286,6 +286,21 @@ class RequestLogTest extends TestCase
         $this->assertContains($old, array_column(BugHub::recentPushes(new Account('user', 1), 2, [$old]), 'push_id'));
     }
 
+    public function test_the_accounts_requests_are_those_of_the_reports_app_run_and_not_after_it(): void
+    {
+        $this->as('user', 7)->getJson('/api/plain?k=listed', $this->trace('ab12.r1-9'));
+        $this->as('user', 7)->getJson('/api/plain?k=same-run', $this->trace('ab12.r1-2'));   // the app's own, older than its buffer
+        $this->as('user', 7)->getJson('/api/plain?k=other-run', $this->trace('ab12.r0-4'));  // an earlier run of the app
+        $this->as('user', 7)->getJson('/api/plain?k=other-device', $this->trace('ff99.x1-1'));
+        $this->as('user', 7)->getJson('/api/plain?k=no-trace');                              // a client without the SDK
+        $this->as('user', 7)->getJson('/api/plain?k=after', $this->trace('ab12.r1-11'));     // the app polling after the report
+        RequestLog::where('path', 'like', '%k=after')->update(['created_at' => now()->addMinute()]);
+
+        $rows = $this->hub('/bughub/enrich', ['phone' => '0501111111', 'app' => 'user', 'happened_ago' => 0, 'trace_ids' => ['ab12.r1-9'],
+            'created_at' => now()->addSeconds(2)->toIso8601String()])->assertOk()->json('data.server_requests');
+        $this->assertSame(['/api/plain?k=listed', '/api/plain?k=same-run', '/api/plain?k=no-trace'], array_column($rows, 'path'));
+    }
+
     public function test_enrich_returns_server_requests_by_trace_then_by_account_and_time(): void
     {
         $this->as('user', 7)->getJson('/api/plain?by=account');

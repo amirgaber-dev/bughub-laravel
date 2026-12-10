@@ -71,7 +71,7 @@ class Enricher
 
         $data = Sanitizer::clean(array_filter($data, fn ($v) => $v !== null && $v !== []));
         // the request log was sanitized when it was written (its bodies are JSON texts the string pass would break)
-        if ($requests = $this->safely(fn () => $this->requests($reporter, $traceIds, $ago), [])) {
+        if ($requests = $this->safely(fn () => $this->requests($reporter, $traceIds, $ago, $this->time($in['created_at'] ?? null)), [])) {
             $data['server_requests'] = $requests;
         }
 
@@ -88,16 +88,29 @@ class Enricher
      * The request log rows of the report: by trace id first, then the reporter's rows inside the time window
      * (as the log lines). At most 50, oldest first.
      */
-    private function requests(?Account $reporter, array $traceIds, int $ago): array
+    /**
+     * The server side of the report's requests: by trace id first, then the account's requests around the report:
+     * up to the moment it was sent (not after: the app goes on polling), and only those of the report's app run
+     * (a trace id `install.run-n` of the same `install.run`) or with no trace at all (a client without the SDK).
+     */
+    private function requests(?Account $reporter, array $traceIds, int $ago, ?Carbon $reportAt = null): array
     {
         if (! config('bughub.request_log.enabled')) {
             return [];
         }
         $rows = $traceIds ? RequestLog::whereIn('trace_id', $traceIds)->orderByDesc('id')->limit(50)->get() : collect();
         if ($reporter && $rows->count() < 50) {
-            $since = now()->subMinutes((int) config('bughub.logs.minutes') + $ago);
+            $to = ($reportAt ?? now())->copy()->addSeconds(5);
+            $since = $to->copy()->subMinutes((int) config('bughub.logs.minutes') + $ago);
+            $runs = array_values(array_unique(array_filter(array_map(fn ($t) => preg_match('/^([A-Za-z0-9.]+)-\d+$/', $t, $m) ? $m[1] : null, $traceIds))));
             $more = RequestLog::where('account_type', $reporter->type)->where('account_id', (string) $reporter->id)
-                ->where('created_at', '>=', $since)->whereNotIn('id', $rows->pluck('id')->all())
+                ->where('created_at', '>=', $since)->where('created_at', '<=', $to)->whereNotIn('id', $rows->pluck('id')->all())
+                ->when($runs, fn ($q) => $q->where(function ($q) use ($runs) {
+                    $q->whereNull('trace_id');
+                    foreach ($runs as $run) {
+                        $q->orWhere('trace_id', 'like', $run . '-%');
+                    }
+                }))
                 ->orderByDesc('id')->limit(50 - $rows->count())->get();
             $rows = $rows->concat($more);
         }

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The enrichment's `server_requests` by account and time end at the report (`created_at`, not the moment of the
+  enrichment) and keep only the report's app run (`install.run` of its trace ids) or requests with no trace.
 - The enrichment's `pushes` are the report's app run: those sent from 10 minutes before `app_started_at` to the
   report (`created_at`), at most 20, plus the push ids the report names; not the account's last 20 of any age. An
   older hub that sends no run start gets the hour before the report.
