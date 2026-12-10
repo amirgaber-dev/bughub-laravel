@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **The report button shows only in a browser a tester activated** from their invite in the hub (its link or QR), no longer
+  to every signed-in admin; the same on error pages. The signed identity of the admin still goes with the report.
+- A reply can reach the devices a tester activated, with nobody signed in: a push sender that also implements
+  `Contracts\DevicePushSender`.
 - **Automatic errors**: every exception the app reports (what Laravel logs as unexpected) goes to the hub by itself, from
   pages, the API, queue jobs, commands and the scheduler: class, message, place in the app's code (a view by its Blade
   file), 40 frames, the request, the account, the failed query, the commit. After the response, capped, secrets removed;

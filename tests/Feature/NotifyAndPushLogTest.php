@@ -32,6 +32,35 @@ class NotifyAndPushLogTest extends TestCase
         $this->assertSame(['captain:12', 'user:11', 'user:11'], array_column(FakeSender::$sent, 0));
     }
 
+    public function test_notify_reaches_the_testers_devices_with_nobody_signed_in(): void
+    {
+        $sender = new class implements \AmirGaberDev\BugHub\Contracts\DevicePushSender {
+            public static array $devices = [];
+
+            public function send(Account $account, array $data): bool
+            {
+                throw new \LogicException('the devices have it already');
+            }
+
+            public function sendToDevices(array $tokens, array $data): bool
+            {
+                self::$devices[] = [$tokens, $data['bug_report_id']];
+
+                return true;
+            }
+        };
+        config(['bughub.push_sender' => $sender::class]);
+        $this->hub('/bughub/notify', ['report_id' => 9, 'event' => 'reply', 'phone' => '0501111111', 'push_tokens' => ['fcm-1', 'fcm-1', '', 'fcm-2']])->assertOk()->assertJson(['sent' => true]);
+        $this->hub('/bughub/notify', ['report_id' => 10, 'event' => 'reply', 'phone' => null, 'push_tokens' => ['fcm-1']])->assertOk()->assertJson(['sent' => true]);
+        $this->assertSame([[['fcm-1', 'fcm-2'], 9], [['fcm-1'], 10]], $sender::$devices);
+    }
+
+    public function test_a_sender_without_devices_pushes_to_the_account_as_before(): void
+    {
+        $this->hub('/bughub/notify', ['report_id' => 9, 'event' => 'reply', 'phone' => '0501111111', 'push_tokens' => ['fcm-1']])->assertOk()->assertJson(['sent' => true]);
+        $this->assertSame('user:7', FakeSender::$sent[0][0]);
+    }
+
     public function test_notify_unknown_account_and_bad_signature(): void
     {
         $this->hub('/bughub/notify', ['phone' => '0599999999'])->assertOk()->assertJson(['sent' => false, 'reason' => 'no_account']);

@@ -30,6 +30,15 @@ class WidgetTest extends TestCase
         $this->assertFalse($cfg['floating']);
     }
 
+    public function test_the_button_is_hidden_until_the_sdk_finds_a_testers_browser(): void
+    {
+        BugHub::identityUsing(fn () => ['id' => 1]);
+        $hide = '[data-bughub-open]:not([data-bughub-enabled=true]){display:none!important}';
+        $this->assertStringContainsString($hide, Blade::render('<x-bughub::widget />'));
+        config(['bughub.widget.button' => false]); // the layout's own button too
+        $this->assertStringContainsString($hide, Blade::render('<x-bughub::widget />'));
+    }
+
     public function test_the_script_may_be_a_hub_path_or_another_url(): void
     {
         BugHub::identityUsing(fn () => ['id' => 1]);
@@ -127,7 +136,7 @@ class WidgetTest extends TestCase
         }
         app(\Illuminate\Foundation\Vite::class)->useCspNonce('n0nce123');
         $html = Blade::render('<x-bughub::widget />');
-        $this->assertSame(3, substr_count($html, 'nonce="n0nce123"'));   // <style>, the config <script>, the SDK <script>
+        $this->assertSame(4, substr_count($html, 'nonce="n0nce123"'));   // two <style>, the config <script>, the SDK <script>
         preg_match('/BugHubConfig = (\{.*?\});<\/script>/s', $html, $m);
         $cfg = json_decode($m[1], true);
         $this->assertSame('n0nce123', $cfg['nonce']);

@@ -39,7 +39,7 @@ BUGHUB_SERVER_KEY=…                 # the project's server key (hub › projec
 | --- | --- | --- |
 | `account_resolver` | `Contracts\AccountResolver` | phone → `Account` (reporter and other party), model → `Account` for the push log |
 | `context_providers` | `Contracts\ContextProvider[]` | the project's snapshots (a trip, an order…); `$context->addLogId('trip', 12)` widens the log search |
-| `push_sender` | `Contracts\PushSender` | sends the tester the hub's reply/status as a push |
+| `push_sender` | `Contracts\PushSender` | sends the tester the hub's reply/status as a push; with `Contracts\DevicePushSender` too, to the devices they activated, with nobody signed in |
 
 Each `Account` carries `type`, `id`, `name`, `phone` and a free `state` array (shown as `reporter_state`). Phones are masked before leaving the server; secrets (`password`, `token`, `authorization`…) are stripped from everything.
 
@@ -102,8 +102,8 @@ most; while the hub is down nothing is tried for a minute. The agent's own failu
 `BUGHUB_EXCEPTIONS=false` turns it off here; the project's page in the hub has its own switch. `bughub.exceptions.ignore`
 lists classes that never go.
 
-An HTML 5xx page (Laravel's debug page or your own) gets the report button, for the signed-in admins who have the
-widget; a report sent from there carries that exact exception. An API's answer and a guest's page stay as they are.
+An HTML 5xx page (Laravel's debug page or your own) gets the report button, for a signed-in admin in a
+tester's browser; a report sent from there carries that exact exception. An API's answer and a guest's page stay as they are.
 
 ## Deploys
 
@@ -121,7 +121,9 @@ The last deployed sha is kept in `storage/app/bughub/last-deployed-sha`; a faile
 
 Shows nothing unless a signed-in admin is found (guard `bughub.widget.guard`, or `BugHub::identityUsing(fn () => [...])`, which must return an `id`). Turn it off with `BUGHUB_WIDGET=false` or `BugHub::showWidgetUsing(fn () => …)`.
 
-It renders the report button and loads the web SDK ([bughub-web](https://github.com/amirgaber-dev/bughub-web)) with the admin's identity **signed here with the server key**: the page carries no app key, and the hub knows who reports (its «My reports» follow the admin on any browser). The SDK records the page's errors, failed requests with their responses, the steps (page changes, clicks) and a screenshot, and offers the draft drawer, screen recording, pasting images and «My reports».
+**The button shows only in a browser a tester activated** (the hub › Testers › the tester's invite link or QR); every other admin sees nothing, and the SDK does nothing for them. Add the dashboard to the project's «Apps and sites» in the hub so the invite lists it. The report is the tester's, and still says which admin was signed in.
+
+It renders the report button and loads the web SDK ([bughub-web](https://github.com/amirgaber-dev/bughub-web)) with the admin's identity **signed here with the server key**: the page carries no app key, and the hub knows who reports. The SDK records the page's errors, failed requests with their responses, the steps (page changes, clicks) and, when asked, a screenshot, and offers the draft drawer, screen recording, pasting images and «My reports».
 
 | `bughub.widget.*` | Default | |
 | --- | --- | --- |
@@ -137,7 +139,7 @@ It renders the report button and loads the web SDK ([bughub-web](https://github.
 Each report also names the page's code: its route name, the controller action and the controller's file (`HomeController@dashboard (admin.dashboard)`).
 
 **A strict Content-Security-Policy.** With `Vite::useCspNonce()` (Laravel's CSP nonce) the widget puts the nonce on
-its `<style>` and both `<script>` tags, has no `style` attribute, and tells the SDK to work without any inline style
+its `<style>` and `<script>` tags, has no `style` attribute, and tells the SDK to work without any inline style
 (`strict_csp`). The policy needs the hub in `connect-src`, `img-src` and `media-src`, `data:`/`blob:` in `img-src`,
 and the SDK's host (jsDelivr by default) in `script-src`; see the web SDK's README, «Strict Content-Security-Policy».
 
