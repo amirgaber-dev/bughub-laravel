@@ -22,6 +22,16 @@ class NotifyAndPushLogTest extends TestCase
         $this->assertSame(12, FakeSender::$sent[0][1]['bug_report_id']);
     }
 
+    public function test_notify_reaches_the_account_of_the_app_that_reported(): void
+    {
+        // one number, a customer and a captain: the hub names the report's app
+        $this->hub('/bughub/notify', ['report_id' => 5, 'event' => 'status', 'phone' => '0503333333', 'app' => 'captain'])->assertOk()->assertJson(['sent' => true]);
+        $this->hub('/bughub/notify', ['report_id' => 6, 'event' => 'status', 'phone' => '0503333333', 'app' => 'user'])->assertOk()->assertJson(['sent' => true]);
+        // an older hub sends no app: as before, the resolver's own choice
+        $this->hub('/bughub/notify', ['report_id' => 7, 'event' => 'status', 'phone' => '0503333333'])->assertOk()->assertJson(['sent' => true]);
+        $this->assertSame(['captain:12', 'user:11', 'user:11'], array_column(FakeSender::$sent, 0));
+    }
+
     public function test_notify_unknown_account_and_bad_signature(): void
     {
         $this->hub('/bughub/notify', ['phone' => '0599999999'])->assertOk()->assertJson(['sent' => false, 'reason' => 'no_account']);
