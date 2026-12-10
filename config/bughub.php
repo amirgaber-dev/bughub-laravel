@@ -68,12 +68,27 @@ return [
     ],
     'trace' => [
         'auto' => true,
-        // also on the `web` group, for the dashboard pages the web SDK reports from: there only traced requests
-        // (the page's own calls carrying `X-BugHub-Trace`) are recorded, never every page view
+        // also on the `web` group, for the dashboard pages the web SDK reports from: there only traced requests (the
+        // page's own calls carrying `X-BugHub-Trace`) and pages that fail are recorded, never every page view
         'web'  => true,
         // add X-BugHub-Trace to `cors.allowed_headers` when that list is not `['*']`, so a front end on another origin
         // (a Nuxt / Next.js / Vue app calling this API) may send it
         'cors' => true,
+    ],
+
+    /*
+     | Automatic errors: every exception the app reports (what Laravel logs as unexpected: not a 404, a validation
+     | error or a missing sign-in) goes to the hub by itself, from pages, the API, queue jobs, commands and the
+     | scheduler. Sent after the response, capped, secrets removed. The project has its own switch in the hub too.
+     */
+    'exceptions' => [
+        'enabled'    => env('BUGHUB_EXCEPTIONS', true),
+        'ignore'     => [],      // exception classes (or parents) that never go to the hub
+        'part'       => null,    // the project's part they belong to (default: deploy.part)
+        'timeout'    => 3,       // seconds a send may take; after a failed one nothing is tried for a minute
+        'per_minute' => 30,      // sends a minute; the rest are only counted
+        'in_tests'   => false,   // the app's own test suite sends nothing
+        'state_file' => storage_path('app/bughub/exceptions.json'),
     ],
 
     /*

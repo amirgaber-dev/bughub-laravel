@@ -63,7 +63,7 @@ The apps send `X-BugHub-Trace: <install-id>.<n>` with every request. The `bughub
 | `days` | `3` | Older rows are pruned. |
 | `schedule` | `true` | Schedule `bughub:prune-requests` daily. |
 
-`bughub.trace.auto` (default `true`) pushes the middleware onto the `api` group, and `bughub.trace.web` (default `true`) onto the `web` group as `bughub.trace:traced`: a dashboard page's own calls that carry a trace id (the web SDK adds one) are recorded, never plain page views.
+`bughub.trace.auto` (default `true`) pushes the middleware onto the `api` group, and `bughub.trace.web` (default `true`) onto the `web` group as `bughub.trace:traced`: a dashboard page's own calls that carry a trace id (the web SDK adds one) are recorded, and pages that fail (they get a trace id of their own), never plain page views.
 
 Enrichment returns these rows as `server_requests` (by the report's `trace_ids`, then the reporter's rows inside the report's time window; at most 50, oldest first), and the log lines as whole entries in `server_log_entries` (`at`, `level`, `message`, `context`, `stack_trace` cut to 40 frames, `trace_id`); `server_logs` stays the same text.
 
@@ -86,6 +86,24 @@ this off. Without the agent the line in `config/cors.php` is:
 ```php
 'allowed_headers' => ['Content-Type', 'Accept', 'Authorization', 'X-BugHub-Trace'],
 ```
+
+## Automatic errors
+
+Every exception the app reports (what Laravel logs as unexpected: not a 404, a validation error or a missing sign-in)
+goes to the hub by itself, from pages, the API, queue jobs, commands and the scheduler. It becomes one report per class,
+place in the code and route; a repeat only adds to its count, and reopens it when it was fixed.
+
+What is sent: the class, the message, the place in the app's own code (a view by its Blade file), the first 40 frames
+and the previous exceptions; the request (method, path, route, controller, body); the account's type and id, its phone
+masked; the failed query; the job, command or scheduled task; the commit and the trace id. Secrets are removed first.
+
+It goes after the response (a job or a command: at once), in `timeout` seconds at most, `per_minute` times a minute at
+most; while the hub is down nothing is tried for a minute. The agent's own failures and the app's test suite send nothing.
+`BUGHUB_EXCEPTIONS=false` turns it off here; the project's page in the hub has its own switch. `bughub.exceptions.ignore`
+lists classes that never go.
+
+An HTML 5xx page (Laravel's debug page or your own) gets the report button, for the signed-in admins who have the
+widget; a report sent from there carries that exact exception. An API's answer and a guest's page stay as they are.
 
 ## Deploys
 

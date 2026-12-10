@@ -186,9 +186,21 @@ class BugHub
         return ['id' => $user->getAuthIdentifier(), 'name' => $user->name ?? null, 'email' => $user->email ?? null];
     }
 
+    /** The dashboard admin signed in now, as the widget's reports name them; null when the widget's guard has none. */
+    public static function adminAccount(): ?Support\Account
+    {
+        if (! config('bughub.widget.enabled') || (! self::$identity && ! config('bughub.widget.guard'))) {
+            return null;
+        }
+        $who = self::identity();
+
+        return isset($who['id']) ? new Support\Account((string) ($who['type'] ?? 'admin'), $who['id'], $who['name'] ?? null) : null;
+    }
+
     /** For tests. */
     public static function reset(): void
     {
+        Support\ExceptionReporter::reset();
         self::$pageEnabled = self::$pageAuthorize = self::$widgetVisible = self::$identity = null;
     }
 

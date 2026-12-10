@@ -51,7 +51,7 @@ class HubClient
             'X-BugHub-Signature' => Signature::forRequest($ts, $method, $uri, $body, (string) config('bughub.server_key')),
         ];
         $url = rtrim((string) config('bughub.hub_url'), '/') . $uri;
-        $req = Http::timeout($this->timeout)->acceptJson()->withHeaders($headers);
+        $req = Http::timeout($this->timeout)->withOptions(['connect_timeout' => min(2, $this->timeout)])->acceptJson()->withHeaders($headers);
         /** @var Response $response */
         $response = $method === 'GET' ? $req->get($url) : $req->withBody($body, 'application/json')->post($url);
         if (! $response->successful()) {

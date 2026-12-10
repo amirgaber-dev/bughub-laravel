@@ -31,7 +31,10 @@ class RequestRecorder
 
     private array $seen = [];
 
-    private function __construct(public readonly ?string $traceId)
+    private bool $finished = false;
+
+    /** @param bool $page a page view without a trace id: it goes into the log only when it fails */
+    private function __construct(public ?string $traceId, public readonly bool $page = false)
     {
         $this->start = microtime(true);
     }
@@ -41,9 +44,21 @@ class RequestRecorder
         return self::$current;
     }
 
-    public static function begin(?string $traceId): self
+    public static function begin(?string $traceId, bool $page = false): self
     {
-        return self::$current = new self($traceId);
+        return self::$current = new self($traceId, $page);
+    }
+
+    /** Whether the request ended in an error: one was reported, or the answer is a 5xx. */
+    public function failed(?int $status): bool
+    {
+        return $this->exceptions !== [] || (int) $status >= 500;
+    }
+
+    /** The request's trace id; a page that failed gets one here, so a report of it can name it. */
+    public function assignTrace(): string
+    {
+        return $this->traceId ??= 'page.' . bin2hex(random_bytes(8));
     }
 
     /** The trace id of a header value: [A-Za-z0-9._-] only, at most 80 characters. */
@@ -88,12 +103,12 @@ class RequestRecorder
         $this->seen[spl_object_id($x)] = true;
         $this->exceptions[] = self::describe($x);
 
-        if ($this->traceId !== null) {
+        if ($this->traceId !== null || $this->page) {
             for ($q = $x; $q; $q = $q->getPrevious()) {
                 if ($q instanceof QueryException) {
                     $this->queries[] = [
                         'sql'   => self::sql($q->getSql()),
-                        'error' => Sanitizer::clean(mb_substr($q->getPrevious()?->getMessage() ?: $q->getMessage(), 0, 500)),
+                        'error' => self::message($q),
                     ];
                     break;
                 }
@@ -107,6 +122,10 @@ class RequestRecorder
     public function finish(Request $request, ?Response $response): void
     {
         self::$current = null;
+        if ($this->finished || ($this->page && ! $this->failed($response?->getStatusCode()))) {
+            return;
+        }
+        $this->finished = true;
         try {
             $account = $this->account($request);
             if ($this->traceId === null && ! $account) {
@@ -124,7 +143,8 @@ class RequestRecorder
                 'status'        => $response?->getStatusCode(),
                 'duration_ms'   => (int) round((microtime(true) - $this->start) * 1000),
                 'request_body'  => self::requestBody($request, $auth),
-                'response_body' => $response ? self::responseBody($response) : null,
+                // a page's is its HTML: the error page, it says less than the exception
+                'response_body' => $response && ! $this->page ? self::responseBody($response) : null,
                 'queries'       => $this->queries ?: null,
                 'exceptions'    => $this->exceptions ?: null,
                 'created_at'    => now(),
@@ -142,7 +162,10 @@ class RequestRecorder
         try {
             $user = $request->user();
 
-            return $user ? BugHub::resolver()?->identify($user) : null;
+            $account = $user ? BugHub::resolver()?->identify($user) : null;
+
+            // a dashboard page: its admin, as the widget names them in a report
+            return $account ?? ($this->page ? BugHub::adminAccount() : null);
         } catch (Throwable) {
             return null;
         }
@@ -288,16 +311,84 @@ class RequestRecorder
         $trace = [];
         foreach (array_slice($x->getTrace(), 0, 40) as $f) {
             $fn = ($f['class'] ?? '') . ($f['type'] ?? '') . ($f['function'] ?? '');
-            $trace[] = self::path($f['file'] ?? '[internal]') . (isset($f['line']) ? ':' . $f['line'] : '') . ' ' . $fn;
+            $trace[] = self::source($f['file'] ?? '[internal]') . (isset($f['line']) ? ':' . $f['line'] : '') . ' ' . $fn;
         }
 
         return [
             'class'   => get_class($x),
-            'message' => Sanitizer::clean(mb_substr($x->getMessage(), 0, 1000)),
-            'file'    => self::path($x->getFile()),
+            'message' => self::message($x),
+            'file'    => self::source($x->getFile()),
             'line'    => $x->getLine(),
             'trace'   => $trace,
         ];
+    }
+
+    /** An exception's message. A failed query's carries its SQL with the values in it: only what the database said stays. */
+    public static function message(Throwable $x): string
+    {
+        $text = $x->getMessage();
+        for ($q = $x; $q; $q = $q->getPrevious()) {
+            if ($q instanceof QueryException && ($said = $q->getPrevious()?->getMessage())) {
+                $text = str_replace($q->getMessage(), $said, $text);
+            }
+        }
+
+        return (string) Sanitizer::clean(mb_substr(mb_scrub($text, 'UTF-8'), 0, 1000));
+    }
+
+    /** The failed query behind an exception. */
+    public static function queryError(Throwable $x): ?QueryException
+    {
+        for ($q = $x; $q; $q = $q->getPrevious()) {
+            if ($q instanceof QueryException) {
+                return $q;
+            }
+        }
+
+        return null;
+    }
+
+    /** A view wraps what went wrong in it: the exception inside. */
+    public static function root(Throwable $x): Throwable
+    {
+        while (preg_match('/(^|\\\\)ViewException(WithSolution)?$/', get_class($x)) && $x->getPrevious()) {
+            $x = $x->getPrevious();
+        }
+
+        return $x;
+    }
+
+    /**
+     * Where in the app's own code it happened: the first place that is not a package's.
+     *
+     * @return array{0: ?string, 1: ?int}
+     */
+    public static function appFrame(Throwable $thrown, Throwable $root): array
+    {
+        // the wrapper of a view's exception (Ignition's) already names the Blade file and its line
+        if (str_ends_with($thrown->getFile(), '.blade.php')) {
+            return [self::path($thrown->getFile()), $thrown->getLine()];
+        }
+        foreach ([['file' => $root->getFile(), 'line' => $root->getLine()], ...$root->getTrace()] as $f) {
+            $file = isset($f['file']) ? self::source($f['file']) : '';
+            if ($file !== '' && $file[0] !== '/' && ! str_contains($file, ':\\') && ! preg_match('#^(vendor/|storage/framework/|public/index\.php$|artisan$|server\.php$|bootstrap/)#', $file)) {
+                return [$file, $f['line'] ?? null];
+            }
+        }
+
+        return [null, null];
+    }
+
+    /** The file as the app's code knows it: relative, and a compiled view as its Blade file. */
+    private static function source(string $file): string
+    {
+        static $views = [];
+        if (str_ends_with($file, '.php') && str_contains($file, '/views/') && preg_match('#/[0-9a-f]{32,}\.php$#', $file)) {
+            $views[$file] ??= preg_match('#/\*\*PATH (.+?) ENDPATH\*\*/#', (string) @file_get_contents($file), $m) ? $m[1] : $file;
+            $file = $views[$file];
+        }
+
+        return self::path($file);
     }
 
     private static function path(string $file): string

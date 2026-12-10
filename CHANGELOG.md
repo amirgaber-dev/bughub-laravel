@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Automatic errors**: every exception the app reports (what Laravel logs as unexpected) goes to the hub by itself, from
+  pages, the API, queue jobs, commands and the scheduler: class, message, place in the app's code (a view by its Blade
+  file), 40 frames, the request, the account, the failed query, the commit. After the response, capped, secrets removed;
+  the agent's own failures and the app's test suite send nothing. `bughub.exceptions` / `BUGHUB_EXCEPTIONS=false`.
+- A page that fails is in the request log even without a trace id, so a report sent after it carries what happened.
+- HTML 5xx pages (Laravel's debug page or the app's own) get the report button, for the signed-in admins who have the
+  widget. The report sent from there carries that exact exception.
+- A failed query's message in the request log no longer carries the SQL with its values (the SQL is there, cleaned).
 - The widget tells the SDK the page's Blade file (`view`: the first view the request makes), so a report, and the part of
   the page a tester points at, name it.
 - The enrichment's `server_requests` by account and time end at the report (`created_at`, not the moment of the

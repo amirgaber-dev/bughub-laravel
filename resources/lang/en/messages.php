@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'widget_error_button' => 'Report this error',
     'widget_button' => 'Report a bug',
     'page_subtitle' => 'Testers\' reports with the evidence the app collected by itself.',
     'page_title' => 'Test reports',
