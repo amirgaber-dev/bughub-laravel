@@ -41,6 +41,27 @@ class WidgetTest extends TestCase
         $this->assertStringNotContainsString('<button', $html);
     }
 
+    public function test_the_pages_own_blade_file_goes_to_the_sdk(): void
+    {
+        BugHub::identityUsing(fn () => ['id' => 1]);
+        $base = $this->app->basePath();
+        $dir = realpath(sys_get_temp_dir()) . '/bughub-' . uniqid();
+        mkdir("$dir/resources/views/orders", 0777, true);
+        file_put_contents("$dir/resources/views/layout.blade.php", '<x-bughub::widget />@yield("content")');
+        file_put_contents("$dir/resources/views/orders/index.blade.php", '@extends("layout") @section("content") @include("orders.row") @endsection');
+        file_put_contents("$dir/resources/views/orders/row.blade.php", 'row');
+        file_put_contents("$dir/resources/views/home.blade.php", '@extends("layout")');
+        $this->app->setBasePath($dir);
+        view()->addLocation("$dir/resources/views");
+        \Illuminate\Support\Facades\Route::get('/orders', fn () => view('orders.index'));
+        \Illuminate\Support\Facades\Route::get('/home', fn () => view('home'));
+        $orders = $this->widgetConfig($this->get('/orders')->getContent());
+        $home = $this->widgetConfig($this->get('/home')->getContent()); // the same worker, the next request
+        $this->app->setBasePath($base);
+        $this->assertSame('resources/views/orders/index.blade.php', $orders['view']);
+        $this->assertSame('resources/views/home.blade.php', $home['view']);
+    }
+
     public function test_the_commit_and_the_page_route_go_to_the_sdk(): void
     {
         BugHub::identityUsing(fn () => ['id' => 1]);

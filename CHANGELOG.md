@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The widget tells the SDK the page's Blade file (`view`: the first view the request makes), so a report, and the part of
+  the page a tester points at, name it.
 - The enrichment's `server_requests` by account and time end at the report (`created_at`, not the moment of the
   enrichment) and keep only the report's app run (`install.run` of its trace ids) or requests with no trace.
 - The enrichment's `pushes` are the report's app run: those sent from 10 minutes before `app_started_at` to the

@@ -141,7 +141,26 @@ class Widget extends Component
             }
         }
 
+        $out['view'] = self::$view;
+
         return $out;
+    }
+
+    /** The file of the page's own view: the first one the request made (its layout and partials come after it). */
+    private static ?string $view = null;
+
+    public static function noteView(\Illuminate\View\View $view): void
+    {
+        $path = $view->getPath();
+        if (self::$view === null && str_starts_with($path, base_path()) && ! str_contains($path, '/vendor/')) {
+            self::$view = ltrim(substr($path, strlen(base_path())), '/');
+        }
+    }
+
+    /** A worker that serves many requests (Octane): each one its own. */
+    public static function forgetView(): void
+    {
+        self::$view = null;
     }
 
     public function render()

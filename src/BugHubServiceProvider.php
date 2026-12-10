@@ -9,6 +9,7 @@ use AmirGaberDev\BugHub\Console\PruneRequestsCommand;
 use AmirGaberDev\BugHub\Http\Middleware\TraceRequests;
 use AmirGaberDev\BugHub\Listeners\LogNotification;
 use AmirGaberDev\BugHub\Support\RequestRecorder;
+use AmirGaberDev\BugHub\View\Components\Widget;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Console\Scheduling\Schedule;
@@ -69,6 +70,16 @@ class BugHubServiceProvider extends ServiceProvider
                     }
                 });
             }
+        }
+
+        if (config('bughub.widget.enabled')) {
+            // the page's Blade file, for the widget: the first view a request makes
+            Event::listen(\Illuminate\Routing\Events\RouteMatched::class, fn () => Widget::forgetView());
+            Event::listen('creating: *', function (string $event, array $data) {
+                if (($data[0] ?? null) instanceof \Illuminate\View\View) {
+                    Widget::noteView($data[0]);
+                }
+            });
         }
 
         Route::group([], $root . '/routes/hub.php');
