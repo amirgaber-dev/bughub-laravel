@@ -76,7 +76,7 @@ $data['bughub_push_id'] = $id;                               // in the push data
 BugHub::logPush($account, $type, $platform, 'sent', 200, null, $id);   // returns the push id (a new one when none is given)
 ```
 
-`recentPushes()` (the `pushes` of the enrichment) carries `push_id`. Run `php artisan migrate` for the new `push_id` column.
+`recentPushes()` (the `pushes` of the enrichment) carries `push_id`. For a report it returns the pushes of its app run: from 10 minutes before the launch (`app_started_at`) to the report, at most 20, plus the push ids the report names. Run `php artisan migrate` for the new `push_id` column.
 
 **A front end on another origin (CORS).** A Nuxt, Next.js or Vue app on another origin sends `X-BugHub-Trace` with its
 API calls, and the browser asks first (preflight). The agent adds `X-BugHub-Trace` to `cors.allowed_headers` by

@@ -46,6 +46,7 @@ class Enricher
 
         $traceIds = $this->strings($in['trace_ids'] ?? [], 50);
         $pushIds = $this->strings($in['push_ids'] ?? [], 30);
+        [$pushFrom, $pushTo] = $this->pushWindow($in);
         $accounts = array_filter([$reporter, $other]);
         $logs = $this->safely(fn () => $this->logs->read($accounts, [$phone, $otherPhone], $ctx->logIds(), $ago, $traceIds));
         $entries = $this->safely(fn () => $this->logs->readEntries($accounts, [$phone, $otherPhone], $ctx->logIds(), $ago, $traceIds), []);
@@ -56,12 +57,12 @@ class Enricher
             'happened_ago'   => $ago,
             'account_found'  => (bool) $reporter,
             'reporter_state' => $reporter?->toArray(),
-            'pushes'         => $reporter ? $this->safely(fn () => BugHub::recentPushes($reporter, 20, $pushIds), []) : [],
+            'pushes'         => $reporter ? $this->safely(fn () => BugHub::recentPushes($reporter, 20, $pushIds, $pushFrom, $pushTo), []) : [],
             'other_party'    => $otherPhone ? [
                 'phone'   => Phone::mask($otherPhone),
                 'found'   => (bool) $other,
                 'account' => $other?->toArray(),
-                'pushes'  => $other ? $this->safely(fn () => BugHub::recentPushes($other), []) : [],
+                'pushes'  => $other ? $this->safely(fn () => BugHub::recentPushes($other, 20, [], $pushFrom, $pushTo), []) : [],
             ] : null,
             'snapshots'      => $snapshots,
             'provider_errors' => $errors ?: null,
@@ -124,6 +125,25 @@ class Enricher
         $at = $this->time($in['created_at'] ?? null) ?? now();
 
         return $occurred ? max(0, min(1440, (int) round($occurred->diffInSeconds($at, false) / 60))) : 0;
+    }
+
+    /**
+     * The pushes a report is about: from 10 minutes before its app run started (`app_started_at`, which the hub
+     * sends) to the moment it was sent (`created_at`). An older hub sends no run start: the hour before the report.
+     * No report time at all: no window (the last pushes, as before).
+     *
+     * @return array{0: ?Carbon, 1: ?Carbon}
+     */
+    private function pushWindow(array $in): array
+    {
+        $to = $this->time($in['created_at'] ?? null);
+        if (! $to) {
+            return [null, null];
+        }
+        $started = $this->time($in['app_started_at'] ?? null);
+        $from = $started && $started->lessThanOrEqualTo($to) ? $started->copy()->subMinutes(10) : $to->copy()->subHour();
+
+        return [$from, $to->copy()->addSeconds(5)];
     }
 
     private function time(?string $time): ?Carbon

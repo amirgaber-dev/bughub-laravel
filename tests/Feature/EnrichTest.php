@@ -60,6 +60,43 @@ class EnrichTest extends TestCase
         $this->assertStringNotContainsString('0501111111', $body);
     }
 
+    public function test_pushes_are_those_of_the_reports_app_run(): void
+    {
+        $user = new Account('user', 7);
+        $at = fn (string $name, int $minutesAgo) => \AmirGaberDev\BugHub\Models\PushLog::where('push_id', BugHub::logPush($user, $name, 'android', 'sent'))
+            ->update(['created_at' => now()->subMinutes($minutesAgo)]);
+        $at('yesterday', 60 * 24);       // an old push: not this run's
+        $at('before_launch', 25);        // more than 10 minutes before the launch
+        $at('just_before', 15);          // within 10 minutes before the launch (the app may have been killed and reopened by it)
+        foreach (range(1, 25) as $i) {
+            $at("during_$i", 10);
+        }
+        $at('after_report', 0);          // the team's reply to the report: after it was sent
+        $named = BugHub::logPush($user, 'named_old', 'android', 'sent');
+        \AmirGaberDev\BugHub\Models\PushLog::where('push_id', $named)->update(['created_at' => now()->subDays(2)]);
+
+        $payload = ['report_id' => 1, 'phone' => '0501111111', 'app' => 'user', 'push_ids' => [$named],
+            'app_started_at' => now()->subMinutes(14)->toIso8601String(), 'created_at' => now()->subMinutes(2)->toIso8601String()];
+        $types = array_column($this->hub('/bughub/enrich', $payload)->assertOk()->json('data.pushes'), 'type');
+
+        // at most 20 from the window, plus the push the report names
+        $this->assertCount(21, $types);
+        $this->assertContains('named_old', $types);
+        $this->assertNotContains('yesterday', $types);
+        $this->assertNotContains('before_launch', $types);
+        $this->assertNotContains('after_report', $types);
+
+        // a small window: the one before the launch is there; without a run start, the hour before the report
+        $payload['created_at'] = now()->subMinutes(13)->toIso8601String();
+        $types = array_column($this->hub('/bughub/enrich', $payload)->assertOk()->json('data.pushes'), 'type');
+        $this->assertContains('just_before', $types);
+        $this->assertNotContains('before_launch', $types);
+        unset($payload['app_started_at']);
+        $types = array_column($this->hub('/bughub/enrich', $payload)->assertOk()->json('data.pushes'), 'type');
+        $this->assertContains('before_launch', $types);
+        $this->assertNotContains('yesterday', $types);
+    }
+
     public function test_unknown_phone_still_answers(): void
     {
         $r = $this->hub('/bughub/enrich', ['phone' => '0599999999']);

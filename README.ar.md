@@ -102,7 +102,7 @@ $data['bughub_push_id'] = $id;                               // في بيانا�
 BugHub::logPush($account, $type, $platform, 'sent', 200, null, $id);   // يُرجع معرّف الإشعار (جديدًا إن لم تُعطه)
 ```
 
-يحمل `recentPushes()` (حقل `pushes` في الإثراء) الحقل `push_id`. نفّذ `php artisan migrate` لعمود `push_id` الجديد.
+يحمل `recentPushes()` (حقل `pushes` في الإثراء) الحقل `push_id`. ويُرجع للبلاغ إشعارات تشغيل التطبيق الذي أُرسل منه فقط: من 10 دقائق قبل بدء التشغيل (`app_started_at`) حتى وقت البلاغ، بحد أقصى 20، مع الإشعارات التي يذكرها البلاغ بمعرّفها. نفّذ `php artisan migrate` لعمود `push_id` الجديد.
 
 **واجهة على نطاق آخر (CORS).** تطبيق Nuxt أو Next.js أو Vue على نطاق آخر يرسل `X-BugHub-Trace` مع طلبات الـ API،
 ويسأل المتصفح أولًا (preflight). تضيف الحزمة `X-BugHub-Trace` إلى `cors.allowed_headers` وحدها إذا لم تكن القائمة

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The enrichment's `pushes` are the report's app run: those sent from 10 minutes before `app_started_at` to the
+  report (`created_at`), at most 20, plus the push ids the report names; not the account's last 20 of any age. An
+  older hub that sends no run start gets the hour before the report.
+
 ## 0.2.0
 
 - CORS: `X-BugHub-Trace` is added to `cors.allowed_headers` when that list is not `['*']`, so a front end on another

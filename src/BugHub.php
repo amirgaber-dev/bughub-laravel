@@ -82,12 +82,15 @@ class BugHub
     }
 
     /**
-     * The last pushes sent to an account, newest first. `$alsoIds`: push ids (from a report) to include even when
-     * they are older than the last `$limit`.
+     * The last pushes sent to an account, newest first, at most `$limit`; with `$from`/`$to` only those sent in that
+     * window (a report asks for its app run: from a little before the launch to the report). `$alsoIds`: push ids
+     * (from a report) to include even when they are outside it.
      */
-    public static function recentPushes(Account $account, int $limit = 20, array $alsoIds = []): array
+    public static function recentPushes(Account $account, int $limit = 20, array $alsoIds = [], ?\DateTimeInterface $from = null, ?\DateTimeInterface $to = null): array
     {
         $rows = PushLog::where('account_type', $account->type)->where('account_id', (string) $account->id)
+            ->when($from, fn ($q) => $q->where('created_at', '>=', $from))
+            ->when($to, fn ($q) => $q->where('created_at', '<=', $to))
             ->latest('id')->limit($limit)->get();
         if ($alsoIds) {
             $extra = PushLog::where('account_type', $account->type)->where('account_id', (string) $account->id)
