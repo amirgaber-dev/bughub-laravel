@@ -41,7 +41,7 @@ BUGHUB_SERVER_KEY=…                 # the project's server key (hub › projec
 | `context_providers` | `Contracts\ContextProvider[]` | the project's snapshots (a trip, an order…); `$context->addLogId('trip', 12)` widens the log search |
 | `push_sender` | `Contracts\PushSender` | sends the tester the hub's reply/status as a push; with `Contracts\DevicePushSender` too, to the devices they activated, with nobody signed in |
 
-Each `Account` carries `type`, `id`, `name`, `phone` and a free `state` array (shown as `reporter_state`). Phones are masked before leaving the server; secrets (`password`, `token`, `authorization`…) are stripped from everything.
+Each `Account` carries `type`, `id`, `name`, `phone` and a free `state` array (shown as `reporter_state`). Phones are masked before leaving the server; secrets (`password`, `token`, `authorization`, `pin`, `cvv`, `card_number`…) are stripped from everything.
 
 If the project already logs its pushes itself, call `BugHub::logPush($account, $type, $platform, 'sent'|'failed', $httpCode, $error)` from there and set `push_log.listen_notifications` to `false`.
 

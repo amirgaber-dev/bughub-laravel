@@ -244,20 +244,24 @@ class RequestRecorder
     /** The SQL text: a secret column compared with a literal loses the literal (placeholders stay as they are). */
     public static function sql(string $sql): string
     {
-        $keys = implode('|', array_map('preg_quote', Sanitizer::SECRET_KEYS));
+        $clean = preg_replace_callback(
+            '/([A-Za-z0-9_]+)([`"\]]?\s*(?:=|like)\s*)(\'(?:[^\']|\'\')*\'|"[^"]*"|-?\d+(?:\.\d+)?)/i',
+            fn ($m) => Secrets::hides($m[1], trim($m[3], '\'"')) ? $m[1] . $m[2] . "'" . Secrets::REMOVED . "'" : $m[0],
+            $sql,
+        );
 
-        return mb_substr((string) preg_replace('/((?:' . $keys . ')[`"\]]?\s*(?:=|like)\s*)(\'(?:[^\']|\'\')*\'|"[^"]*")/i', "$1'[removed]'", $sql), 0, 2000);
+        return mb_substr((string) $clean, 0, 2000);
     }
 
     /** Bindings of a query: a secret column's value goes, long strings are cut to 200. */
     public static function bindings(string $sql, array $bindings): array
     {
-        $names = self::placeholderColumns($sql);
+        $names = Secrets::columns($sql);
         $out = [];
         foreach (array_values($bindings) as $i => $value) {
             $column = $names[$i] ?? null;
-            if ($column !== null && (in_array($column, Sanitizer::SECRET_KEYS, true) || preg_match('/password|token|secret/', $column))) {
-                $out[] = '[removed]';
+            if ($column !== null && Secrets::hides($column, $value)) {
+                $out[] = Secrets::REMOVED;
 
                 continue;
             }
@@ -272,38 +276,6 @@ class RequestRecorder
         }
 
         return $out;
-    }
-
-    /** @return array<int, string> placeholder position => the lowercase column it is compared with, assigned or inserted into */
-    private static function placeholderColumns(string $sql): array
-    {
-        $map = [];
-        // `col = ?`, `col like ?`, `col in (?, ?)`, `set col = ?`
-        if (preg_match_all('/[`"\[]?([A-Za-z0-9_]+)[`"\]]?\s*(?:=|<>|!=|<=|>=|<|>|not\s+like|like|not\s+in|in)\s*\(?\s*\?/i', $sql, $m, PREG_OFFSET_CAPTURE)) {
-            foreach ($m[0] as $k => [$text, $offset]) {
-                $index = substr_count($sql, '?', 0, $offset);
-                $name = strtolower($m[1][$k][0]);
-                $map[$index] = $name;
-                // `in (?, ?, ?)`: the rest of the list is the same column
-                $rest = substr($sql, $offset + strlen($text));
-                if (preg_match('/\bin\s*\(\s*\?$/i', $text) && preg_match('/^((?:\s*,\s*\?)*)/', $rest, $list)) {
-                    for ($j = 1, $n = substr_count($list[1], '?'); $j <= $n; $j++) {
-                        $map[$index + $j] = $name;
-                    }
-                }
-            }
-        }
-        // `insert into t (a, b) values (?, ?), (?, ?)`
-        if (preg_match('/insert\s+(?:ignore\s+)?into\s+\S+\s*\(([^)]*)\)\s*values\s*(.*)$/is', $sql, $m, PREG_OFFSET_CAPTURE)) {
-            $cols = array_map(fn ($c) => strtolower(trim($c, " `\"[]")), explode(',', $m[1][0]));
-            $start = substr_count($sql, '?', 0, $m[2][1]);
-            $n = substr_count($m[2][0], '?');
-            for ($i = 0; $i < $n; $i++) {
-                $map[$start + $i] = $cols[$i % max(1, count($cols))];
-            }
-        }
-
-        return $map;
     }
 
     public static function describe(Throwable $x): array

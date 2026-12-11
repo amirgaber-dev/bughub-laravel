@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **One list of secrets' names, every library's** (`Support\Secrets`, the hub's too): a PIN, a CVV, a card's number and the
+  codes that sign in are removed as passwords and tokens are, a number as well as a text, however deep, in bodies, forms,
+  texts, addresses and a query's values. A validation error's sentences and an error's code (`code: 500`) stay.
+  `Sanitizer::SECRET_KEYS` is gone: ask `Secrets::isSecret($name)`.
 - **The report button shows only in a browser a tester activated** from their invite in the hub (its link or QR), no longer
   to every signed-in admin; the same on error pages. The signed identity of the admin still goes with the report.
 - A reply can reach the devices a tester activated, with nobody signed in: a push sender that also implements

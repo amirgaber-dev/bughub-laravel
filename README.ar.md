@@ -65,7 +65,7 @@ BUGHUB_SERVER_KEY=…
 | `push_sender` | `Contracts\PushSender` | يرسل رد المنصة أو تغيير الحالة إلى المختبِر كإشعار، ومع `Contracts\DevicePushSender` إلى أجهزته المفعّلة ولو لم يسجّل أحد الدخول |
 
 - **الحساب (`Account`):** يحمل `type` و`id` و`name` و`phone`، ومصفوفة `state` حرة تظهر في البلاغ باسم `reporter_state`.
-- **الخصوصية:** أرقام الجوال تُخفى قبل خروجها من الخادم. والأسرار (`password` و`token` و`authorization`…) تُحذف من كل شيء.
+- **الخصوصية:** أرقام الجوال تُخفى قبل خروجها من الخادم. والأسرار (`password` و`token` و`authorization` و`pin` و`cvv` و`card_number`…) تُحذف من كل شيء.
 
 إذا كان المشروع يسجّل إشعاراته بنفسه، فاستدعِ من هناك:
 
