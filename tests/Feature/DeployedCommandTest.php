@@ -53,6 +53,29 @@ class DeployedCommandTest extends TestCase
         $this->assertSame($head, trim(file_get_contents(config('bughub.deploy.state_file'))));
     }
 
+    public function test_sends_the_resolvers_account_map_when_it_tells_it(): void
+    {
+        Http::fake(['hub.test/*' => Http::response(['data' => ['released' => []]])]);
+        config(['bughub.account_resolver' => \AmirGaberDev\BugHub\Tests\Fakes\MappedResolver::class]);
+        $this->artisan('bughub:deployed')->assertExitCode(0);
+        Http::assertSent(function (Request $r) {
+            $map = json_decode($r->body(), true)['resolver'] ?? null;
+
+            return $map === [
+                ['word' => 'company', 'model' => \AmirGaberDev\BugHub\Tests\Fakes\FakeResolver::class, 'exists' => true],
+                ['word' => 'driver', 'model' => 'App\\Models\\Nowhere', 'exists' => false],
+            ];
+        });
+    }
+
+    public function test_a_resolver_without_a_map_sends_none(): void
+    {
+        Http::fake(['hub.test/*' => Http::response(['data' => ['released' => []]])]);
+        config(['bughub.account_resolver' => \AmirGaberDev\BugHub\Tests\Fakes\FakeResolver::class]);
+        $this->artisan('bughub:deployed')->assertExitCode(0);
+        Http::assertSent(fn (Request $r) => ! array_key_exists('resolver', json_decode($r->body(), true)));
+    }
+
     public function test_hub_failure_never_fails_the_deploy_and_keeps_state(): void
     {
         Http::fake(['hub.test/*' => Http::response(['message' => 'down'], 500)]);

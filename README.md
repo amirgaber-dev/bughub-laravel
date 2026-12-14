@@ -8,7 +8,7 @@ The Laravel agent of BugHub (a central bug-report platform). One package for eve
 - **Enrichment**: server log lines for the account and its ids, `happened_ago`, account state, push log, the other party, and the project's snapshots.
 - **AI evidence**: the `bughub.trace` middleware, a per-account request log with SQL and exceptions of traced requests, push ids.
 - **Push log** table written by `BugHub::logPush()` and by a `NotificationSent/Failed` listener, pruned after 3 days.
-- **`php artisan bughub:deployed`** for the end of `deploy.sh`: sends the commits since the last deployed sha to the hub.
+- **`php artisan bughub:deployed`** for the end of `deploy.sh`: sends the commits since the last deployed sha to the hub. When the account resolver has a public `map()` (word => model, as the hub's setup card writes `Accounts.php`), it sends that map too, with whether each class exists: the hub's «ربط الحسابات» compares it with the project's types and the words the apps send.
 - **`<x-bughub::widget />`** for the admin layout: the report button, identity signed server-side.
 - **«بلاغات الاختبار» page**: this project's reports read from the hub (list, detail, reply, status). Off by default.
 
