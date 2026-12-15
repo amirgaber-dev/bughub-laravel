@@ -6,6 +6,7 @@ use AmirGaberDev\BugHub\Console\DeployedCommand;
 use AmirGaberDev\BugHub\Console\InstallCommand;
 use AmirGaberDev\BugHub\Console\PrunePushesCommand;
 use AmirGaberDev\BugHub\Console\PruneRequestsCommand;
+use AmirGaberDev\BugHub\Console\SetupCommand;
 use AmirGaberDev\BugHub\Http\Middleware\TraceRequests;
 use AmirGaberDev\BugHub\Listeners\LogNotification;
 use AmirGaberDev\BugHub\Support\ErrorPage;
@@ -110,7 +111,7 @@ class BugHubServiceProvider extends ServiceProvider
         }
 
         if ($this->app->runningInConsole()) {
-            $this->commands([InstallCommand::class, DeployedCommand::class, PrunePushesCommand::class, PruneRequestsCommand::class]);
+            $this->commands([InstallCommand::class, SetupCommand::class, DeployedCommand::class, PrunePushesCommand::class, PruneRequestsCommand::class]);
             if (config('bughub.push_log.schedule')) {
                 $this->callAfterResolving(Schedule::class, fn (Schedule $s) => $s->command('bughub:prune-pushes')->daily());
             }

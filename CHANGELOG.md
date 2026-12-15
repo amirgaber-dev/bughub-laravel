@@ -1,7 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
+- **`php artisan bughub:setup`** writes the project's BugHub files from its server card in the hub: `app/BugHub/Accounts.php`,
+  `account_resolver`, the parts and `widget.guard` in `config/bughub.php`, and `<x-bughub::widget />` before `</body>` in the
+  dashboard's layout. Then it compares each account type with its model. A file or a value of your own is shown and asked
+  about first (`--force` does not ask); a second run changes nothing. It needs a hub that answers `GET /api/server/v1/setup`.
+- `bughub:deployed` sends the resolver's account map (`map()`: word => model, and whether the class exists).
+- `bughub:install` ends with what to run next.
+
+## 0.2.0
 - **One list of secrets' names, every library's** (`Support\Secrets`, the hub's too): a PIN, a CVV, a card's number and the
   codes that sign in are removed as passwords and tokens are, a number as well as a text, however deep, in bodies, forms,
   texts, addresses and a query's values. A validation error's sentences and an error's code (`code: 500`) stay.
@@ -25,8 +33,6 @@
 - The enrichment's `pushes` are the report's app run: those sent from 10 minutes before `app_started_at` to the
   report (`created_at`), at most 20, plus the push ids the report names; not the account's last 20 of any age. An
   older hub that sends no run start gets the hour before the report.
-
-## 0.2.0
 
 - CORS: `X-BugHub-Trace` is added to `cors.allowed_headers` when that list is not `['*']`, so a front end on another
   origin (Nuxt, Next.js, Vue) may send it (`bughub.trace.cors`).

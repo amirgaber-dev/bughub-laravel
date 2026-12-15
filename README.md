@@ -8,6 +8,7 @@ The Laravel agent of BugHub (a central bug-report platform). One package for eve
 - **Enrichment**: server log lines for the account and its ids, `happened_ago`, account state, push log, the other party, and the project's snapshots.
 - **AI evidence**: the `bughub.trace` middleware, a per-account request log with SQL and exceptions of traced requests, push ids.
 - **Push log** table written by `BugHub::logPush()` and by a `NotificationSent/Failed` listener, pruned after 3 days.
+- **`php artisan bughub:setup`** writes `app/BugHub/Accounts.php`, the config values and the widget's line from the project's server card in the hub, then checks that the accounts match.
 - **`php artisan bughub:deployed`** for the end of `deploy.sh`: sends the commits since the last deployed sha to the hub. When the account resolver has a public `map()` (word => model, as the hub's setup card writes `Accounts.php`), it sends that map too, with whether each class exists: the hub's «ربط الحسابات» compares it with the project's types and the words the apps send.
 - **`<x-bughub::widget />`** for the admin layout: the report button, identity signed server-side.
 - **«بلاغات الاختبار» page**: this project's reports read from the hub (list, detail, reply, status). Off by default.
@@ -18,7 +19,7 @@ Supports Laravel 9, 10, 11, 12 (PHP ≥ 8.0).
 
 ```bash
 composer config repositories.bughub vcs https://github.com/amirgaber-dev/bughub-laravel   # until it is on Packagist
-composer require amirgaber-dev/bughub-laravel
+composer require amirgaber-dev/bughub-laravel:^0.3
 php artisan bughub:install                    # publishes the config, checks the env keys, prints what to add
 php artisan migrate                           # bughub_push_log, bughub_requests
 ```
@@ -32,6 +33,17 @@ BUGHUB_URL=https://hub.example.com
 BUGHUB_PROJECT=my-project          # the project's slug in the hub
 BUGHUB_SERVER_KEY=…                 # the project's server key (hub › project › keys)
 ```
+
+Then let the hub's card fill in the rest (save it first: hub › Start here › the server's card › «Edit the setup»):
+
+```bash
+php artisan bughub:setup
+```
+
+It writes `app/BugHub/Accounts.php`, sets `account_resolver`, the parts and `widget.guard` in `config/bughub.php`, puts
+`<x-bughub::widget />` before `</body>` in the dashboard's layout, and compares each account type with its model. A file
+or a value of your own is shown to you before it is replaced (`--force` does not ask). Run it again when the card changes:
+what is right already stays as it is. The hub sends values only; the code is written by the package.
 
 ## The project's hooks (`config/bughub.php`)
 
