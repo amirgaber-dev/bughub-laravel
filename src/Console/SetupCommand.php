@@ -6,6 +6,7 @@ use AmirGaberDev\BugHub\Support\AccountsFile;
 use AmirGaberDev\BugHub\Support\ConfigFile;
 use AmirGaberDev\BugHub\Support\HubClient;
 use AmirGaberDev\BugHub\Support\TextDiff;
+use AmirGaberDev\BugHub\View\Components\Widget;
 use Illuminate\Console\Command;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Schema;
@@ -21,6 +22,9 @@ class SetupCommand extends Command
     protected $signature = 'bughub:setup {--force : replace what differs without asking}';
 
     protected $description = 'Write the BugHub files of this project (accounts, config, widget) from its settings in the hub';
+
+    /** The button's settings a .env may say: a published config that has them as plain values gets the env() form. */
+    private const ENV = ['floating' => 'BUGHUB_WIDGET_FLOATING', 'button' => 'BUGHUB_WIDGET_BUTTON', 'label' => 'BUGHUB_WIDGET_LABEL', 'primary' => 'BUGHUB_WIDGET_PRIMARY'];
 
     private int $changed = 0;
 
@@ -159,16 +163,21 @@ class SetupCommand extends Command
             }
             $set[$key] = $value;
         }
-        if ($set) {
+        $code = (string) file_get_contents($file);
+        $env = $part('widget') !== null ? self::env($code) : [];
+        if ($set || $env) {
             try {
-                $code = (string) file_get_contents($file);
-                $new = ConfigFile::set($code, array_map(fn ($v) => $v === $resolver ? "{$v}::class" : var_export($v, true), $set));
+                $new = ConfigFile::set($code, array_map(fn ($v) => $v === $resolver ? "{$v}::class" : var_export($v, true), $set) + $env);
+                $read = self::evaluate($new);
                 $expected = $now;
                 foreach ($set as $key => $value) {
                     Arr::set($expected, $key, $value);
                 }
+                foreach (array_keys($env) as $key) {
+                    Arr::set($expected, $key, Arr::get($read, $key));
+                }
                 // written only when the new file says exactly the old one with these values
-                if (self::evaluate($new) != $expected) {
+                if ($read != $expected) {
                     throw new \RuntimeException('the file is not in the shape the package publishes');
                 }
                 if (! $this->write($file, $new)) {
@@ -177,10 +186,16 @@ class SetupCommand extends Command
                 foreach ($set as $key => $value) {
                     $this->done('config/bughub.php', "{$key} = {$value}");
                 }
+                foreach ($env as $key => $value) {
+                    $this->done('config/bughub.php', "{$key} = {$value}");
+                }
             } catch (\Throwable $e) {
                 $this->todo('config/bughub.php', 'left as it was (' . $e->getMessage() . '). Set it by hand:');
                 foreach ($set as $key => $value) {
                     $this->line("       {$key} => " . ($value === $resolver ? "{$value}::class" : var_export($value, true)));
+                }
+                foreach ($env as $key => $value) {
+                    $this->line("       {$key} => {$value}");
                 }
             }
         } elseif ($left === $this->left) {
@@ -188,9 +203,34 @@ class SetupCommand extends Command
         }
         // what the file says now, for the check below, even when the config was cached
         $now = self::read($file);
-        foreach (array_keys($want) as $key) {
+        foreach (array_merge(array_keys($want), array_keys($env)) as $key) {
             config(["bughub.{$key}" => Arr::get($now, $key)]);
         }
+    }
+
+    /** @return array<string, string> the widget's keys that are plain values => their env() form, with the same value for who sets nothing */
+    private static function env(string $code): array
+    {
+        $out = [];
+        foreach (self::ENV as $key => $name) {
+            try {
+                $now = ConfigFile::source($code, "widget.{$key}");
+            } catch (\Throwable) {
+                return [];
+            }
+            if ($key === 'floating') {
+                // «false» was only the default, and would say more than the tag: unset, the tag decides
+                if ($now === null || preg_match('/^(null|false|env\(\s*([\'"])BUGHUB_WIDGET_FLOATING\2\s*,\s*(false|null)\s*,?\s*\))$/i', $now)) {
+                    $out["widget.{$key}"] = "env('{$name}')";
+                } elseif (strtolower($now) === 'true') {
+                    $out["widget.{$key}"] = "env('{$name}', true)";
+                }
+            } elseif ($now !== null && preg_match('/^(true|false|null|\'(?:[^\'\\\\]|\\\\.)*\'|"[^"$\\\\]*")$/i', $now)) {
+                $out["widget.{$key}"] = strtolower($now) === 'null' ? "env('{$name}')" : "env('{$name}', {$now})";
+            }
+        }
+
+        return $out;
     }
 
     private function layout(array $data): void
@@ -215,10 +255,11 @@ class SetupCommand extends Command
         }
         $code = (string) file_get_contents($real);
         // a layout with a button of its own ([data-bughub-open]) needs no other; else, at the end of the page, a floating one
-        $tag = config('bughub.widget.button', true) ? '<x-bughub::widget floating />' : '<x-bughub::widget />';
+        $tag = (Widget::flag('button') ?? true) ? '<x-bughub::widget floating />' : '<x-bughub::widget />';
         if (self::hasWidget($code)) {
             // the plain tag right before </body> (setup's own, before 0.3.1): its button was under the page
-            $new = config('bughub.widget.floating') ? $code : (string) preg_replace('#<x-bughub::widget\s*/>(?=\s*</body>)#i', $tag, $code, 1);
+            // what .env says about it is the developer's word, and the tag's none
+            $new = Widget::flag('floating') !== null ? $code : (string) preg_replace('#<x-bughub::widget\s*/>(?=\s*</body>)#i', $tag, $code, 1);
             if ($new === $code) {
                 $this->same($path);
             } else {

@@ -12,7 +12,8 @@ use Illuminate\View\Component;
  * knows who reports. The SDK then records the page's errors, failed requests, steps and screenshots.
  *
  * In a header or a menu the tag is the button, where it stands. Before </body> such a button would be under the page:
- * <x-bughub::widget floating /> shows the SDK's draggable floating button instead.
+ * <x-bughub::widget floating /> shows the SDK's draggable floating button instead. BUGHUB_WIDGET_FLOATING in .env says
+ * more than the tag: true floats it wherever the tag is, false puts it where the tag is.
  */
 class Widget extends Component
 {
@@ -29,7 +30,7 @@ class Widget extends Component
     /** The page's CSP nonce (Laravel's `Vite::useCspNonce()`), put on the widget's <style> and <script>. */
     public ?string $nonce = null;
 
-    /** @param ?bool $floating the SDK's floating button in place of the one here; null: as `bughub.widget.floating` says */
+    /** @param ?bool $floating the SDK's floating button in place of the one here, unless `bughub.widget.floating` says otherwise */
     public function __construct(?bool $floating = null)
     {
         $identity = BugHub::widgetVisible() ? BugHub::identity() : null;
@@ -42,7 +43,8 @@ class Widget extends Component
         $hub = rtrim((string) config('bughub.hub_url'), '/');
         $script = (string) config('bughub.widget.script');
         $this->show = true;
-        $this->button = (bool) config('bughub.widget.button', true) && $floating !== true;
+        $floating = self::flag('floating') ?? (bool) $floating;
+        $this->button = (self::flag('button') ?? true) && ! $floating;
         $this->script = preg_match('#^(https?:)?//#i', $script) ? $script : $hub . '/' . ltrim($script, '/');
         $this->label = config('bughub.widget.label') ?: __('bughub::messages.widget_button');
         $this->nonce = self::cspNonce();
@@ -57,7 +59,7 @@ class Widget extends Component
             'dir'       => app()->getLocale() === 'ar' ? 'rtl' : 'ltr',
             'part'      => config('bughub.widget.part', 'dashboard'),
             'variant'   => config('bughub.widget.variant', 'dashboard'),
-            'floating'  => $floating ?? (bool) config('bughub.widget.floating', false),
+            'floating'  => $floating,
             'primary'   => config('bughub.widget.primary'),
             // what an AI needs to find the code: the commit the server runs and the page's route and controller
             'commit'     => self::commit(),
@@ -67,6 +69,14 @@ class Widget extends Component
             'nonce'      => $this->nonce,
             'strict_csp' => $this->nonce ? true : null,
         ] + self::screen(), fn ($v) => $v !== null && $v !== '');
+    }
+
+    /** A switch of `bughub.widget`: null when it says nothing, as an empty line in .env does. */
+    public static function flag(string $key): ?bool
+    {
+        $v = config("bughub.widget.{$key}");
+
+        return $v === null || $v === '' ? null : filter_var($v, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
     }
 
     /** The CSP nonce Laravel's Vite helper hands out for this request, when the app uses one. */

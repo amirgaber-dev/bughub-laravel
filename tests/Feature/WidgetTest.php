@@ -41,14 +41,15 @@ class WidgetTest extends TestCase
         $html = Blade::render('<x-bughub::widget floating />');
         $this->assertStringNotContainsString('<button', $html);
         $this->assertTrue($cfg($html)['floating']);
-        // in a header: the button there, and no floating one; the tag says more than the config
-        config(['bughub.widget.floating' => true]);
-        $html = Blade::render('<x-bughub::widget :floating="false" />');
-        $this->assertStringContainsString('<button', $html);
-        $this->assertFalse($cfg($html)['floating']);
-        $html = Blade::render('<x-bughub::widget />');
-        $this->assertStringContainsString('<button', $html);
-        $this->assertTrue($cfg($html)['floating']);
+        // what .env says goes over the tag, both ways; an empty line says nothing
+        foreach ([[true, true, true], ['1', true, true], [false, false, false], ['off', false, false], [null, true, false], ['', true, false]] as [$env, $floating, $plain]) {
+            config(['bughub.widget.floating' => $env]);
+            foreach (['<x-bughub::widget floating />' => $floating, '<x-bughub::widget />' => $plain] as $tag => $want) {
+                $html = Blade::render($tag);
+                $this->assertSame($want, $cfg($html)['floating'], json_encode($env) . $tag);
+                $this->assertSame(! $want, str_contains($html, '<button'), json_encode($env) . $tag);
+            }
+        }
     }
 
     public function test_the_button_is_hidden_until_the_sdk_finds_a_testers_browser(): void

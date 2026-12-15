@@ -77,7 +77,9 @@ class ErrorPage
         if (! $widget->show) {
             return '';
         }
+        // its own red button, and no floating one beside it
         $widget->button = true;
+        $widget->config['floating'] = false;
         $widget->label = __('bughub::messages.widget_error_button');
         $widget->config['page'] = $page;
         $nonce = $widget->nonce ? ' nonce="' . e($widget->nonce) . '"' : '';

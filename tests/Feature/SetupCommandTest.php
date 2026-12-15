@@ -217,6 +217,37 @@ class SetupCommandTest extends TestCase
         $this->assertSame("<body>\n<x-bughub::widget />\n</body>\n", $this->text(self::LAYOUT));
     }
 
+    public function test_a_config_published_before_takes_the_buttons_settings_from_env(): void
+    {
+        $old = fn (array $v) => preg_replace_callback("/('(floating|button|label|primary)'\s*=> )env\([^)]*\)/", fn ($m) => $m[1] . $v[$m[2]], file_get_contents(__DIR__ . '/../../config/bughub.php'));
+        $this->write('config/bughub.php', $old(['floating' => 'false', 'button' => 'true', 'label' => "'It\\'s a bug'", 'primary' => 'null']));
+        $this->artisan('bughub:setup')->expectsOutputToContain("widget.floating = env('BUGHUB_WIDGET_FLOATING')")->assertExitCode(0);
+        $code = $this->text('config/bughub.php');
+        $this->assertSame(["env('BUGHUB_WIDGET_FLOATING')", "env('BUGHUB_WIDGET_BUTTON', true)", "env('BUGHUB_WIDGET_LABEL', 'It\\'s a bug')", "env('BUGHUB_WIDGET_PRIMARY')"],
+            array_map(fn ($k) => ConfigFile::source($code, "widget.$k"), ['floating', 'button', 'label', 'primary']));
+        $this->assertSame("It's a bug", (require "{$this->base}/config/bughub.php")['widget']['label']);
+        $this->artisan('bughub:setup')->expectsOutputToContain('Nothing to change.')->assertExitCode(0);
+        $this->assertSame($code, $this->text('config/bughub.php'));
+
+        // the default written by hand is the same default; a «true» stays one; an expression of his own is his
+        foreach (["env('BUGHUB_WIDGET_FLOATING', false)" => "env('BUGHUB_WIDGET_FLOATING')", 'true' => "env('BUGHUB_WIDGET_FLOATING', true)", "env('MY_FLOAT', true)" => "env('MY_FLOAT', true)"] as $was => $is) {
+            $this->write('config/bughub.php', $old(['floating' => $was, 'button' => "env('BUGHUB_WIDGET_BUTTON', true)", 'label' => 'null', 'primary' => 'null']));
+            $this->artisan('bughub:setup')->assertExitCode(0);
+            $this->assertSame($is, ConfigFile::source($this->text('config/bughub.php'), 'widget.floating'));
+        }
+    }
+
+    public function test_what_env_says_about_the_button_leaves_the_tag_alone(): void
+    {
+        $plain = "<body>\n<x-bughub::widget />\n</body>\n";
+        foreach ([true, false] as $env) {
+            config(['bughub.widget.floating' => $env]);
+            $this->write(self::LAYOUT, $plain);
+            $this->artisan('bughub:setup')->assertExitCode(0);
+            $this->assertSame($plain, $this->text(self::LAYOUT));
+        }
+    }
+
     public function test_a_layout_outside_the_project_is_never_touched(): void
     {
         $out = sys_get_temp_dir() . '/bughub-outside.blade.php';

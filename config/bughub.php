@@ -103,19 +103,19 @@ return [
 
     /*
      | <x-bughub::widget />: the report button, where the tag is (a header, a menu). Before </body>:
-     | <x-bughub::widget floating />, a floating button.
+     | <x-bughub::widget floating />, a floating button. BUGHUB_WIDGET_FLOATING in .env says more than the tag.
      */
     'widget' => [
         'enabled'   => env('BUGHUB_WIDGET', true),
         // the web SDK (amirgaber-dev/bughub-web): a full URL, or a path on the hub (e.g. /web/bughub.js)
         'script'    => env('BUGHUB_WIDGET_SCRIPT', 'https://cdn.jsdelivr.net/gh/amirgaber-dev/bughub-web@v0.2.0/dist/bughub.iife.js'),
         'guard'     => null,                   // the admin guard whose user is the identity
-        'label'     => null,                   // default: the translation bughub::messages.widget_button
+        'label'     => env('BUGHUB_WIDGET_LABEL'),          // default: the translation bughub::messages.widget_button
         'part'      => 'dashboard',            // the part a report from the dashboard starts with (the tester may change it)
         'variant'   => 'dashboard',            // sent as `app`
-        'floating'  => false,                  // also show the SDK's draggable floating button
-        'primary'   => null,                   // the SDK's colour; default: the page's own (--bs-primary, .btn-primary…)
-        'button'    => true,                   // render the report button; false when the layout has its own [data-bughub-open]
+        'floating'  => env('BUGHUB_WIDGET_FLOATING'),       // true: the SDK's draggable floating button, false: the one where the tag is; unset: as the tag says
+        'primary'   => env('BUGHUB_WIDGET_PRIMARY'),        // the SDK's colour; default: the page's own (--bs-primary, .btn-primary…)
+        'button'    => env('BUGHUB_WIDGET_BUTTON', true),   // render the report button; false when the layout has its own [data-bughub-open]
     ],
 
     /*

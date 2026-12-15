@@ -32,6 +32,7 @@ php artisan migrate                           # bughub_push_log, bughub_requests
 BUGHUB_URL=https://hub.example.com
 BUGHUB_PROJECT=my-project          # the project's slug in the hub
 BUGHUB_SERVER_KEY=…                 # the project's server key (hub › project › keys)
+BUGHUB_WIDGET_FLOATING=true         # a dashboard: its report button floats
 ```
 
 Then let the hub's card fill in the rest (save it first: hub › Start here › the server's card › «Edit the setup»):
@@ -136,6 +137,8 @@ The last deployed sha is kept in `storage/app/bughub/last-deployed-sha`; a faile
 ```
 
 One of the two. The plain tag renders its button where it stands, so before `</body>` it would end under the page.
+`BUGHUB_WIDGET_FLOATING` in `.env` says more than the tag: `true` floats the button wherever the tag is, `false` puts it
+where the tag is. A config published before 0.3.2 has `'floating' => false`: `bughub:setup` turns it into the `env()` form.
 
 Shows nothing unless a signed-in admin is found (guard `bughub.widget.guard`, or `BugHub::identityUsing(fn () => [...])`, which must return an `id`). Turn it off with `BUGHUB_WIDGET=false` or `BugHub::showWidgetUsing(fn () => …)`.
 
@@ -147,9 +150,10 @@ It renders the report button and loads the web SDK ([bughub-web](https://github.
 | --- | --- | --- |
 | `script` | `https://cdn.jsdelivr.net/gh/amirgaber-dev/bughub-web@v0.2.0/dist/bughub.iife.js` (`BUGHUB_WIDGET_SCRIPT`) | A full URL, or a path on the hub. |
 | `part` / `variant` | `dashboard` / `dashboard` | The part a report starts with (the tester may change it), and the `app` sent. |
-| `floating` | `false` | Also show the SDK's draggable button. |
-| `primary` | the page's | The SDK's colour (default: `--bs-primary`, `.btn-primary`…). |
-| `button` | `true` | `false` when the layout has its own `[data-bughub-open]` element. |
+| `floating` | none: as the tag says (`BUGHUB_WIDGET_FLOATING`) | `true`: the SDK's draggable button, and none where the tag is. `false`: the one where the tag is. |
+| `label` | «Report a problem», translated (`BUGHUB_WIDGET_LABEL`) | What the button says. |
+| `primary` | the page's (`BUGHUB_WIDGET_PRIMARY`) | The SDK's colour (default: `--bs-primary`, `.btn-primary`…). |
+| `button` | `true` (`BUGHUB_WIDGET_BUTTON`) | `false` when the layout has its own `[data-bughub-open]` element. |
 | `commit` | the last `bughub:deployed` sha, else the checkout's HEAD | The commit the server runs, so an AI reads the same code. |
 | `version` | none | The version shown in the report. |
 | `trace_urls` | none | API origins on other hosts whose requests get `X-BugHub-Trace` (the page's own origin always does); their CORS must allow the header. |

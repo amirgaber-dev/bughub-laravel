@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.2
+
+- **`BUGHUB_WIDGET_FLOATING`** in `.env` drives the floating button and says more than the tag: `true` floats it wherever the
+  tag is (and no button is left where the tag is), `false` puts it where the tag is; unset, the tag decides.
+- `BUGHUB_WIDGET_BUTTON`, `BUGHUB_WIDGET_LABEL` and `BUGHUB_WIDGET_PRIMARY` too.
+- `bughub:setup` turns those four into their `env()` form in a config published before, each with the value it had
+  (`'floating' => false`, the old default, becomes unset: run it after updating, or that line wins over `<x-bughub::widget floating />`).
+- The error page has its own button and no floating one beside it.
+
 ## 0.3.1
 
 - **`<x-bughub::widget floating />`**: the SDK's draggable floating button in place of the one where the tag is, for a tag

@@ -20,6 +20,30 @@ class ConfigFile
         return $code;
     }
 
+    /** The PHP a value is written with (`false`, `env('X')`), or null when the key is not in the file. */
+    public static function source(string $code, string $key): ?string
+    {
+        $tokens = token_get_all($code, TOKEN_PARSE);
+        $at = null;
+        foreach ($tokens as $i => $t) {
+            if (is_array($t) && $t[0] === T_RETURN) {
+                $at = $i + 1;
+                break;
+            }
+        }
+        $to = null;
+        foreach (explode('.', $key) as $name) {
+            $open = $at === null ? null : self::opening($tokens, $at);
+            [$at, $to] = $open === null ? [null, null] : (self::entries($tokens, $open)[$name] ?? [null, null]);
+        }
+        if ($at === null) {
+            return null;
+        }
+        $start = self::offset($tokens, $at);
+
+        return substr($code, $start, self::offset($tokens, $to + 1) - $start);
+    }
+
     private static function one(string $code, array $path, string $expression): string
     {
         $tokens = token_get_all($code, TOKEN_PARSE);
