@@ -87,7 +87,7 @@ class SetupCommandTest extends TestCase
         $this->assertStringContainsString("'company' => ['mobile', 'name'],", $accounts);
         $config = require "{$this->base}/config/bughub.php";
         $this->assertSame(["{$this->ns}\\BugHub\\Accounts", 'server', 'server', 'admin'], [$config['account_resolver'], $config['deploy']['part'], $config['exceptions']['part'], $config['widget']['guard']]);
-        $this->assertStringContainsString("<x-bughub::widget />\n</body>", $this->text(self::LAYOUT));
+        $this->assertStringContainsString("<x-bughub::widget floating />\n</body>", $this->text(self::LAYOUT));
 
         // the file works: the account by its phone, its id and its model
         CompanyUser::create(['mobile' => '0500000001', 'name' => 'Sara']);
@@ -194,7 +194,27 @@ class SetupCommandTest extends TestCase
         $this->setup['parts']['widget'] = 'dashboard';
         $this->write(self::LAYOUT, "<body>\r\n  <main></main></body>\r\n</html>");
         $this->artisan('bughub:setup')->assertExitCode(0);
-        $this->assertSame("<body>\r\n  <main></main><x-bughub::widget />\r\n</body>\r\n</html>", $this->text(self::LAYOUT));
+        $this->assertSame("<body>\r\n  <main></main><x-bughub::widget floating />\r\n</body>\r\n</html>", $this->text(self::LAYOUT));
+    }
+
+    public function test_the_plain_tag_an_older_setup_left_before_the_end_floats_and_one_in_a_header_stays(): void
+    {
+        $this->write(self::LAYOUT, "<body>\n    @yield('content')\n<x-bughub::widget />\n</body>\n");
+        $this->artisan('bughub:setup')->expectsOutputToContain('the button floats')->assertExitCode(0);
+        $this->assertSame($new = "<body>\n    @yield('content')\n<x-bughub::widget floating />\n</body>\n", $this->text(self::LAYOUT));
+        $this->artisan('bughub:setup')->expectsOutputToContain('Nothing to change.')->assertExitCode(0);
+        $this->assertSame($new, $this->text(self::LAYOUT));
+
+        // in a header it is the button: his, as it is
+        $this->write(self::LAYOUT, $header = "<body>\n<header><x-bughub::widget /></header>\n@yield('content')\n</body>\n");
+        $this->artisan('bughub:setup')->expectsOutputToContain('Nothing to change.')->assertExitCode(0);
+        $this->assertSame($header, $this->text(self::LAYOUT));
+
+        // a layout whose own button opens it needs no floating one
+        config(['bughub.widget.button' => false]);
+        $this->write(self::LAYOUT, "<body>\n</body>\n");
+        $this->artisan('bughub:setup')->assertExitCode(0);
+        $this->assertSame("<body>\n<x-bughub::widget />\n</body>\n", $this->text(self::LAYOUT));
     }
 
     public function test_a_layout_outside_the_project_is_never_touched(): void

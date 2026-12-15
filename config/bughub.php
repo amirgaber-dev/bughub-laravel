@@ -102,7 +102,8 @@ return [
     ],
 
     /*
-     | <x-bughub::widget />: the report button for the admin layout.
+     | <x-bughub::widget />: the report button, where the tag is (a header, a menu). Before </body>:
+     | <x-bughub::widget floating />, a floating button.
      */
     'widget' => [
         'enabled'   => env('BUGHUB_WIDGET', true),

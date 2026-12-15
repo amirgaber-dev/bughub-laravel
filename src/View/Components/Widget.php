@@ -10,6 +10,9 @@ use Illuminate\View\Component;
  * <x-bughub::widget /> — the report button of the admin layout. It loads the web SDK (amirgaber-dev/bughub-web) with
  * the identity of the signed-in admin, signed here with the server key, so the page needs no app key and the hub
  * knows who reports. The SDK then records the page's errors, failed requests, steps and screenshots.
+ *
+ * In a header or a menu the tag is the button, where it stands. Before </body> such a button would be under the page:
+ * <x-bughub::widget floating /> shows the SDK's draggable floating button instead.
  */
 class Widget extends Component
 {
@@ -26,7 +29,8 @@ class Widget extends Component
     /** The page's CSP nonce (Laravel's `Vite::useCspNonce()`), put on the widget's <style> and <script>. */
     public ?string $nonce = null;
 
-    public function __construct()
+    /** @param ?bool $floating the SDK's floating button in place of the one here; null: as `bughub.widget.floating` says */
+    public function __construct(?bool $floating = null)
     {
         $identity = BugHub::widgetVisible() ? BugHub::identity() : null;
         if (! $identity || ! isset($identity['id'])) {
@@ -38,7 +42,7 @@ class Widget extends Component
         $hub = rtrim((string) config('bughub.hub_url'), '/');
         $script = (string) config('bughub.widget.script');
         $this->show = true;
-        $this->button = (bool) config('bughub.widget.button', true);
+        $this->button = (bool) config('bughub.widget.button', true) && $floating !== true;
         $this->script = preg_match('#^(https?:)?//#i', $script) ? $script : $hub . '/' . ltrim($script, '/');
         $this->label = config('bughub.widget.label') ?: __('bughub::messages.widget_button');
         $this->nonce = self::cspNonce();
@@ -53,7 +57,7 @@ class Widget extends Component
             'dir'       => app()->getLocale() === 'ar' ? 'rtl' : 'ltr',
             'part'      => config('bughub.widget.part', 'dashboard'),
             'variant'   => config('bughub.widget.variant', 'dashboard'),
-            'floating'  => (bool) config('bughub.widget.floating', false),
+            'floating'  => $floating ?? (bool) config('bughub.widget.floating', false),
             'primary'   => config('bughub.widget.primary'),
             // what an AI needs to find the code: the commit the server runs and the page's route and controller
             'commit'     => self::commit(),

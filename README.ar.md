@@ -68,7 +68,7 @@ php artisan bughub:setup
 <div dir="rtl">
 
 - يكتب `app/BugHub/Accounts.php`، ويضبط في `config/bughub.php` قيم `account_resolver` والأجزاء و`widget.guard`.
-- يضع `<x-bughub::widget />` قبل `</body>` في ملف تخطيط لوحة التحكم، إن كان للمشروع لوحة.
+- يضع `<x-bughub::widget floating />` قبل `</body>` في ملف تخطيط لوحة التحكم، إن كان للمشروع لوحة.
 - يقارن كل نوع حساب بموديله، ويقول هل يتطابقان.
 - الملف أو القيمة التي كتبتها بنفسك يعرضها عليك قبل أن يستبدلها، و`--force` لا يسأل. شغّله مرة أخرى كلما تغيّرت البطاقة: ما كان صحيحًا يبقى كما هو.
 
@@ -157,6 +157,10 @@ php artisan bughub:deployed
 </div>
 
 ```blade
+{{-- before </body>: a floating button --}}
+<x-bughub::widget floating />
+
+{{-- or inside your header: the button, right there --}}
 <x-bughub::widget />
 ```
 

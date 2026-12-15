@@ -202,7 +202,7 @@ class SetupCommand extends Command
         }
         $path = is_string($data['layout'] ?? null) ? ltrim($data['layout'], '/') : '';
         if ($path === '') {
-            $this->todo('widget', 'the card has no layout file: put <x-bughub::widget /> before </body> in your dashboard\'s layout');
+            $this->todo('widget', 'the card has no layout file: put <x-bughub::widget floating /> before </body> in your dashboard\'s layout');
 
             return;
         }
@@ -214,8 +214,16 @@ class SetupCommand extends Command
             return;
         }
         $code = (string) file_get_contents($real);
+        // a layout with a button of its own ([data-bughub-open]) needs no other; else, at the end of the page, a floating one
+        $tag = config('bughub.widget.button', true) ? '<x-bughub::widget floating />' : '<x-bughub::widget />';
         if (self::hasWidget($code)) {
-            $this->same($path);
+            // the plain tag right before </body> (setup's own, before 0.3.1): its button was under the page
+            $new = config('bughub.widget.floating') ? $code : (string) preg_replace('#<x-bughub::widget\s*/>(?=\s*</body>)#i', $tag, $code, 1);
+            if ($new === $code) {
+                $this->same($path);
+            } else {
+                $this->write($real, $new) ? $this->done($path, "{$tag}: the button floats, it was under the page") : $this->todo($path, 'could not be written');
+            }
 
             return;
         }
@@ -227,7 +235,7 @@ class SetupCommand extends Command
         }
         $at = strripos($code, '</body>');
         if ($at === false) {
-            $this->todo($path, 'has no </body>: put <x-bughub::widget /> at the end of the page yourself');
+            $this->todo($path, 'has no </body>: put <x-bughub::widget floating /> at the end of the page yourself');
 
             return;
         }
@@ -236,9 +244,9 @@ class SetupCommand extends Command
         $indent = substr($code, $start, $at - $start);
         $eol = str_contains($code, "\r\n") ? "\r\n" : "\n";
         $new = trim($indent) === ''
-            ? substr($code, 0, $start) . $indent . '<x-bughub::widget />' . $eol . substr($code, $start)
-            : substr($code, 0, $at) . '<x-bughub::widget />' . $eol . substr($code, $at);
-        $this->write($real, $new) ? $this->done($path, '<x-bughub::widget /> before </body>') : $this->todo($path, 'could not be written');
+            ? substr($code, 0, $start) . $indent . $tag . $eol . substr($code, $start)
+            : substr($code, 0, $at) . $tag . $eol . substr($code, $at);
+        $this->write($real, $new) ? $this->done($path, "{$tag} before </body>") : $this->todo($path, 'could not be written');
     }
 
     private static function hasWidget(string $blade): bool

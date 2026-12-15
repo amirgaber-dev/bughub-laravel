@@ -30,6 +30,27 @@ class WidgetTest extends TestCase
         $this->assertFalse($cfg['floating']);
     }
 
+    public function test_floating_has_the_sdks_button_and_none_where_the_tag_is(): void
+    {
+        BugHub::identityUsing(fn () => ['id' => 1]);
+        $cfg = function (string $html) {
+            preg_match('/BugHubConfig = (\{.*?\});<\/script>/s', $html, $m);
+
+            return json_decode($m[1], true);
+        };
+        $html = Blade::render('<x-bughub::widget floating />');
+        $this->assertStringNotContainsString('<button', $html);
+        $this->assertTrue($cfg($html)['floating']);
+        // in a header: the button there, and no floating one; the tag says more than the config
+        config(['bughub.widget.floating' => true]);
+        $html = Blade::render('<x-bughub::widget :floating="false" />');
+        $this->assertStringContainsString('<button', $html);
+        $this->assertFalse($cfg($html)['floating']);
+        $html = Blade::render('<x-bughub::widget />');
+        $this->assertStringContainsString('<button', $html);
+        $this->assertTrue($cfg($html)['floating']);
+    }
+
     public function test_the_button_is_hidden_until_the_sdk_finds_a_testers_browser(): void
     {
         BugHub::identityUsing(fn () => ['id' => 1]);

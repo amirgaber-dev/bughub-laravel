@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1
+
+- **`<x-bughub::widget floating />`**: the SDK's draggable floating button in place of the one where the tag is, for a tag
+  before `</body>`, where a button in the page's flow ended under the layout and nobody saw it.
+- `bughub:setup` puts that tag, and turns the plain one it left right before `</body>` into it. A tag in a header stays.
+
 ## 0.3.0
 
 - **`php artisan bughub:setup`** writes the project's BugHub files from its server card in the hub: `app/BugHub/Accounts.php`,

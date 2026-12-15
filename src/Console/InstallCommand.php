@@ -55,7 +55,7 @@ class InstallCommand extends Command
 
         $this->newLine();
         $this->info('5. By hand instead of bughub:setup');
-        $this->line('   <x-bughub::widget /> before </body> in your admin layout, and in config/bughub.php:');
+        $this->line('   <x-bughub::widget floating /> before </body> in your admin layout (or <x-bughub::widget /> inside its header), and in config/bughub.php:');
         $this->line('   account_resolver, the parts and widget.guard (context_providers and push_sender are optional): see the README.');
 
         return self::SUCCESS;

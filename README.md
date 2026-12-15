@@ -41,7 +41,7 @@ php artisan bughub:setup
 ```
 
 It writes `app/BugHub/Accounts.php`, sets `account_resolver`, the parts and `widget.guard` in `config/bughub.php`, puts
-`<x-bughub::widget />` before `</body>` in the dashboard's layout, and compares each account type with its model. A file
+`<x-bughub::widget floating />` before `</body>` in the dashboard's layout, and compares each account type with its model. A file
 or a value of your own is shown to you before it is replaced (`--force` does not ask). Run it again when the card changes:
 what is right already stays as it is. The hub sends values only; the code is written by the package.
 
@@ -128,8 +128,14 @@ The last deployed sha is kept in `storage/app/bughub/last-deployed-sha`; a faile
 ## Widget
 
 ```blade
+{{-- before </body>: a floating button --}}
+<x-bughub::widget floating />
+
+{{-- or inside your header: the button, right there --}}
 <x-bughub::widget />
 ```
+
+One of the two. The plain tag renders its button where it stands, so before `</body>` it would end under the page.
 
 Shows nothing unless a signed-in admin is found (guard `bughub.widget.guard`, or `BugHub::identityUsing(fn () => [...])`, which must return an `id`). Turn it off with `BUGHUB_WIDGET=false` or `BugHub::showWidgetUsing(fn () => …)`.
 
